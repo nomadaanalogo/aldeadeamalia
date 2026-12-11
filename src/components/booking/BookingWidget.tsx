@@ -6,7 +6,7 @@ import {
   rangeHasConflict,
   todayISO,
 } from '../../lib/date';
-import { getStayRates } from '../../lib/pricing';
+import { formatPrice, getStayRates } from '../../lib/pricing';
 import type { DateRange, Property } from '../../lib/types';
 
 interface BookingWidgetProps {
@@ -18,15 +18,6 @@ interface AvailabilityState {
   busy: DateRange[];
   loading: boolean;
   warning: string | null;
-}
-
-function formatPrice(amount: number, currency: string): string {
-  if (currency === 'USD') return `US$ ${amount.toLocaleString('es-AR')}`;
-  return new Intl.NumberFormat('es-AR', {
-    style: 'currency',
-    currency,
-    maximumFractionDigits: 0,
-  }).format(amount);
 }
 
 function getStoredSlug(properties: Property[]): string | undefined {

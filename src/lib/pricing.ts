@@ -23,3 +23,12 @@ export function getStayRates(checkIn: string, checkOut: string, seasons: SeasonR
   }
   return rates;
 }
+
+export function formatPrice(amount: number, currency: string): string {
+  if (currency === 'USD') return `US$ ${amount.toLocaleString('es-AR')}`;
+  return new Intl.NumberFormat('es-AR', {
+    style: 'currency',
+    currency,
+    maximumFractionDigits: 0,
+  }).format(amount);
+}

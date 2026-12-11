@@ -1,0 +1,71 @@
+---
+import { SITE } from '../config/properties';
+
+const destination = `${SITE.coords.lat},${SITE.coords.lng}`;
+const directionsUrl = (origin?: string) => {
+  const params = new URLSearchParams({ api: '1', destination, travelmode: 'driving' });
+  if (origin) params.set('origin', origin);
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
+};
+
+// Cada opción abre Google Maps con la ruta ya armada hasta las casas.
+const routes = [
+  {
+    title: 'Desde donde estés',
+    text: 'Abrí la ruta en Google Maps desde tu ubicación actual.',
+    href: directionsUrl(),
+    icon: 'M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11ZM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
+  },
+  {
+    title: 'Desde Buenos Aires',
+    text: 'Por Ruta 2 hasta Mar del Plata y de ahí hacia la zona sur.',
+    href: directionsUrl('Buenos Aires, Argentina'),
+    icon: 'M3 17h18M5 17V9l7-5 7 5v8M9 17v-4h6v4',
+  },
+  {
+    title: 'Desde la terminal de ómnibus',
+    text: 'Si llegás en micro a la Terminal de Mar del Plata.',
+    href: directionsUrl('Terminal de Ómnibus Mar del Plata'),
+    icon: 'M6 4h12a2 2 0 0 1 2 2v10H4V6a2 2 0 0 1 2-2ZM4 11h16M7 19v-3M17 19v-3M8 14h.01M16 14h.01',
+  },
+  {
+    title: 'Desde el aeropuerto',
+    text: 'Si llegás en avión al Aeropuerto Astor Piazzolla.',
+    href: directionsUrl('Aeropuerto Internacional Astor Piazzolla, Mar del Plata'),
+    icon: 'M10.5 21v-6.5L3 17v-2l7.5-5V4.5a1.5 1.5 0 0 1 3 0V10L21 15v2l-7.5-2.5V21l-1.5-1-1.5 1Z',
+  },
+];
+---
+
+<section id="como-llegar" class="scroll-mt-20 bg-stone-100/60 px-5 py-20 sm:px-8 sm:py-28">
+  <div class="mx-auto max-w-6xl">
+    <p class="text-sm font-medium uppercase tracking-[0.2em] text-stone-400">Cómo llegar</p>
+    <h2 class="font-display mt-3 text-3xl font-medium text-stone-900 sm:text-4xl">Llegar es fácil</h2>
+    <p class="mt-4 max-w-2xl leading-relaxed text-stone-600">
+      Estamos en el {SITE.areaLabel}. Elegí desde dónde venís y te abrimos la ruta en Google Maps. Al
+      reservar te pasamos la dirección exacta y te ayudamos por WhatsApp con lo que necesites.
+    </p>
+
+    <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {
+        routes.map((route) => (
+          <a
+            href={route.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="group flex flex-col rounded-3xl bg-white p-6 ring-1 ring-stone-200 transition hover:-translate-y-0.5 hover:shadow-md"
+          >
+            <span class="flex h-11 w-11 items-center justify-center rounded-full bg-sky-50 text-sky-700">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" class="h-5 w-5" aria-hidden="true">
+                <path d={route.icon} stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+            <h3 class="mt-4 font-semibold text-stone-900">{route.title}</h3>
+            <p class="mt-1 flex-1 text-sm text-stone-500">{route.text}</p>
+            <span class="mt-4 text-sm font-medium text-sky-700 group-hover:underline">Ver ruta →</span>
+          </a>
+        ))
+      }
+    </div>
+  </div>
+</section>

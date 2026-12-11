@@ -1,5 +1,8 @@
 ---
+import { getImage } from 'astro:assets';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import SearchResults from '../components/booking/SearchResults';
+import HowToGet from '../components/HowToGet.astro';
 import Header from '../components/Header.astro';
 import Hero from '../components/Hero.astro';
 import PropertyShowcase from '../components/PropertyShowcase.astro';
@@ -57,6 +60,17 @@ const jsonLd = PROPERTIES.map((property) => {
     url: `${SITE.url}/#${property.slug}`,
   };
 });
+
+// Foto de portada de cada casa, optimizada, para las tarjetas de resultados del buscador.
+const photoModules = import.meta.glob<{ default: ImageMetadata }>('/src/assets/properties/**/*.{jpeg,jpg,png,webp}', {
+  eager: true,
+});
+const coverUrls: Record<string, string> = {};
+for (const property of PROPERTIES) {
+  const src = property.photos[0]?.src;
+  const image = src ? photoModules[`/src/assets/properties/${src}`]?.default : undefined;
+  if (image) coverUrls[property.slug] = (await getImage({ src: image, width: 800, format: 'webp' })).src;
+}
 ---
 
 <BaseLayout>
@@ -70,6 +84,10 @@ const jsonLd = PROPERTIES.map((property) => {
 
   <main>
     <Hero />
+
+    <section id="resultados" class="scroll-mt-20 bg-stone-100/60 empty:hidden">
+      <SearchResults client:idle properties={PROPERTIES} coverUrls={coverUrls} />
+    </section>
 
     <section id="casas" class="relative overflow-hidden py-20 sm:py-28">
       <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -106,6 +124,7 @@ const jsonLd = PROPERTIES.map((property) => {
     </section>
 
     <Location />
+    <HowToGet />
     <Interests />
     <FAQ />
   </main>

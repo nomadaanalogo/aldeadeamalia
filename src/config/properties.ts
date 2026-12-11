@@ -50,7 +50,6 @@ const SHARED_AMENITIES: Property['amenities'] = [
   { icon: 'wifi', label: 'WiFi de alta velocidad' },
   { icon: 'kitchen', label: 'Cocina totalmente equipada' },
   { icon: 'parking', label: 'Cochera privada' },
-  { icon: 'washer', label: 'Lavarropas' },
   { icon: 'garden', label: 'Jardín / patio' },
   { icon: 'grill', label: 'Parrilla' },
 ];
