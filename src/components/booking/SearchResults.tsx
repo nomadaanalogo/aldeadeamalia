@@ -3,6 +3,7 @@ import { addDaysISO, diffNights, formatDisplayDate, rangeHasConflict, todayISO }
 import { AMENITY_ICON_PATHS } from '../../lib/icons';
 import { formatPrice, getStayRates } from '../../lib/pricing';
 import type { DateRange, Property } from '../../lib/types';
+import { formatArsEstimate, useUsdToArs } from './useUsdToArs';
 import { emitSearch, readSearchFromURL, SEARCH_EVENT, type StaySearch } from './search';
 
 interface SearchResultsProps {
@@ -174,6 +175,7 @@ interface ResultCardProps {
 
 function ResultCard({ property: p, search, nights, coverUrl, availability }: ResultCardProps) {
   const state = getStayState(p, search, nights, availability);
+  const usdToArs = useUsdToArs();
   const loading = state === 'loading';
   const available = state === 'available';
   const rates = getStayRates(search.checkIn, search.checkOut, p.pricing.seasons);
@@ -239,6 +241,11 @@ function ResultCard({ property: p, search, nights, coverUrl, availability }: Res
             {total !== null ? (
               <>
                 <p className="text-2xl font-semibold text-stone-900">{formatPrice(total, p.pricing.currency)}</p>
+                {usdToArs && p.pricing.currency === 'USD' && (
+                  <p className="text-sm font-medium text-stone-600">
+                    {formatArsEstimate(total, usdToArs)} <span className="text-xs font-normal text-stone-400">(dólar oficial)</span>
+                  </p>
+                )}
                 <p className="text-xs text-stone-500">
                   total estimado por {nights} noche{nights === 1 ? '' : 's'}
                 </p>

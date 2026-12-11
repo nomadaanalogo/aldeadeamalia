@@ -32,11 +32,11 @@ export default function HeroSearch({ maxGuests }: HeroSearchProps) {
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!checkIn || !checkOut) {
-      setError('Elegí la fecha de llegada y de salida.');
+      setError('Elegí la fecha de ingreso y de salida.');
       return;
     }
     if (checkOut <= checkIn) {
-      setError('La salida tiene que ser después de la llegada.');
+      setError('La salida tiene que ser después del ingreso.');
       return;
     }
     setError(null);
@@ -45,16 +45,16 @@ export default function HeroSearch({ maxGuests }: HeroSearchProps) {
   }
 
   const fieldClass =
-    'mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20';
+    'mt-1 block min-h-11 w-full min-w-0 appearance-none rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20';
 
   return (
     <form
       onSubmit={handleSubmit}
       className="w-full max-w-3xl rounded-3xl text-left lg:mx-auto bg-white/95 p-4 shadow-xl ring-1 ring-black/5 backdrop-blur sm:p-5"
     >
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_0.8fr_auto] sm:items-end">
-        <label className="block text-xs font-medium uppercase tracking-wide text-stone-500">
-          Llegada
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_0.8fr_auto] sm:items-end">
+        <label className="block min-w-0 text-xs font-medium uppercase tracking-wide text-stone-500">
+          Ingreso
           <input
             type="date"
             required
@@ -64,7 +64,7 @@ export default function HeroSearch({ maxGuests }: HeroSearchProps) {
             className={fieldClass}
           />
         </label>
-        <label className="block text-xs font-medium uppercase tracking-wide text-stone-500">
+        <label className="block min-w-0 text-xs font-medium uppercase tracking-wide text-stone-500">
           Salida
           <input
             type="date"
@@ -78,7 +78,7 @@ export default function HeroSearch({ maxGuests }: HeroSearchProps) {
             className={fieldClass}
           />
         </label>
-        <label className="col-span-2 block text-xs font-medium uppercase tracking-wide text-stone-500 sm:col-span-1">
+        <label className="block min-w-0 text-xs font-medium uppercase tracking-wide text-stone-500">
           Huéspedes
           <select value={guests} onChange={(e) => setGuests(Number(e.target.value))} className={fieldClass}>
             {Array.from({ length: maxGuests }, (_, i) => i + 1).map((n) => (
@@ -90,7 +90,7 @@ export default function HeroSearch({ maxGuests }: HeroSearchProps) {
         </label>
         <button
           type="submit"
-          className="col-span-2 flex items-center justify-center gap-2 rounded-xl bg-stone-900 px-6 py-3 text-sm font-semibold text-white transition hover:bg-stone-700 sm:col-span-1"
+          className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-stone-900 px-6 py-3 text-sm font-semibold text-white transition hover:bg-stone-700"
         >
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
             <circle cx="11" cy="11" r="7" />

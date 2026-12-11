@@ -7,6 +7,7 @@ import {
   todayISO,
 } from '../../lib/date';
 import { formatPrice, getStayRates } from '../../lib/pricing';
+import { formatArsEstimate, useUsdToArs } from './useUsdToArs';
 import type { DateRange, Property } from '../../lib/types';
 
 interface BookingWidgetProps {
@@ -128,6 +129,7 @@ export default function BookingWidget({ properties, initialSlug }: BookingWidget
 
   const nights = checkIn && checkOut ? diffNights(checkIn, checkOut) : 0;
   const meetsMinStay = nights >= property.pricing.minNights;
+  const usdToArs = useUsdToArs();
   const canBook = Boolean(checkIn && checkOut && meetsMinStay);
   const stayRates = checkIn && checkOut ? getStayRates(checkIn, checkOut, property.pricing.seasons) : null;
   const uniformRate = stayRates && stayRates.every((r) => r === stayRates[0]) ? stayRates[0] : null;
@@ -275,6 +277,12 @@ export default function BookingWidget({ properties, initialSlug }: BookingWidget
                 <span>Total estimado</span>
                 <span>{formatPrice(total, property.pricing.currency)}</span>
               </div>
+              {usdToArs && property.pricing.currency === 'USD' && (
+                <p className="text-right text-sm text-stone-500">
+                  {formatArsEstimate(total, usdToArs)}{' '}
+                  <span className="text-xs">(dólar oficial)</span>
+                </p>
+              )}
             </div>
           ) : checkIn && checkOut && meetsMinStay ? (
             <p className="mb-6 text-sm text-stone-500">
