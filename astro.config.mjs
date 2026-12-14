@@ -13,7 +13,10 @@ export default defineConfig({
     imageService: 'compile',
   }),
   // La portada se arma en el servidor (lee las casas de D1): se agrega al sitemap a mano.
-  integrations: [react(), sitemap({ customPages: ['https://aldeadeamalia.com/'] })],
+  integrations: [react(), sitemap({
+      customPages: ['https://aldeadeamalia.com/'],
+      filter: (page) => !page.includes('/admin'),
+    })],
   vite: {
     plugins: [tailwindcss()],
   },
