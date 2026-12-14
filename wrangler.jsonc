@@ -1,0 +1,11 @@
+{
+  // Se combina con la config que genera @astrojs/cloudflare al hacer build.
+  "name": "aldeadeamalia",
+  "d1_databases": [
+    {
+      // Sin database_id: wrangler crea la base sola en el primer deploy.
+      "binding": "DB",
+      "database_name": "aldeadeamalia-db"
+    }
+  ]
+}

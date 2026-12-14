@@ -71,7 +71,7 @@ function extractDate(line: string): string | null {
 }
 
 /** Combina rangos solapados o contiguos para simplificar lo que consume el calendario. */
-function mergeOverlapping(ranges: DateRange[]): DateRange[] {
+export function mergeOverlapping(ranges: DateRange[]): DateRange[] {
   if (ranges.length <= 1) return ranges;
 
   const sorted = [...ranges].sort((a, b) => a.start.localeCompare(b.start));

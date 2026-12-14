@@ -61,9 +61,18 @@ export interface Property {
     seasons: SeasonRate[];
     minNights: number;
   };
-  /** Booking.com iCal export URL, consumed by /api/availability/[slug] */
-  icalUrl: string;
+  /**
+   * Calendarios iCal que exportan Booking y Airbnb. Se importan en /api/availability/[slug]
+   * y se cruzan con las reservas/bloqueos propios (base D1).
+   */
+  icalFeeds: Partial<Record<ExternalChannel, string>>;
   /** International format, digits only, no leading + (e.g. 5492235550123) */
   whatsappNumber: string;
   photos: PropertyPhoto[];
 }
+
+/** Canales externos cuyo calendario se importa por iCal. */
+export type ExternalChannel = 'booking' | 'airbnb';
+
+/** Origen de un rango ocupado: un canal externo, o la base propia (reservas web y bloqueos manuales). */
+export type BusySource = ExternalChannel | 'web' | 'manual';

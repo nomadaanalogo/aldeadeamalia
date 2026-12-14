@@ -73,7 +73,10 @@ export const PROPERTIES: Property[] = [
       seasons: SEASON_RATES,
       minNights: 2,
     },
-    icalUrl: 'https://ical.booking.com/v1/export?t=22d86a32-0a7b-4ff4-a004-92aeee35b089',
+    icalFeeds: {
+      booking: 'https://ical.booking.com/v1/export?t=22d86a32-0a7b-4ff4-a004-92aeee35b089',
+      // airbnb: 'https://www.airbnb.com.ar/calendar/ical/....ics',
+    },
     whatsappNumber: WHATSAPP_NUMBER,
     photos: [
       { alt: 'Casa B — living comedor con cocina', src: 'casa-b/living-comedor.webp' },
@@ -104,7 +107,10 @@ export const PROPERTIES: Property[] = [
       seasons: SEASON_RATES,
       minNights: 2,
     },
-    icalUrl: 'https://ical.booking.com/v1/export?t=a9418b3b-2f86-4a6b-9446-1efd1206e094',
+    icalFeeds: {
+      booking: 'https://ical.booking.com/v1/export?t=a9418b3b-2f86-4a6b-9446-1efd1206e094',
+      // airbnb: 'https://www.airbnb.com.ar/calendar/ical/....ics',
+    },
     whatsappNumber: WHATSAPP_NUMBER,
     photos: [
       { alt: 'Casa A — living comedor con cocina integrada', src: 'casa-a/living-comedor-cocina.webp' },

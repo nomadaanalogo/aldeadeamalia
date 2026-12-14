@@ -1,64 +1,35 @@
 import type { APIRoute } from 'astro';
 import { getPropertyBySlug } from '../../../config/properties';
-import { parseBusyRanges } from '../../../lib/ical';
+import { getPropertyAvailability, mergedBusy } from '../../../lib/availability';
 
 // Ruta dinámica: se ejecuta como función serverless en Cloudflare, no se pre-renderiza.
 export const prerender = false;
 
-const FETCH_TIMEOUT_MS = 10_000;
-// Cuánto tiempo se puede servir la respuesta desde caché (CDN/navegador) antes de re-consultar Booking.
-const CACHE_TTL_SECONDS = 1800; // 30 min
+// Cuánto tiempo se puede servir la respuesta desde caché (CDN/navegador) antes de re-consultar.
+const CACHE_TTL_SECONDS = 300; // 5 min
 
+/** Días ocupados de una casa: Booking + Airbnb + reservas web + bloqueos manuales, combinados. */
 export const GET: APIRoute = async ({ params }) => {
-  const slug = params.slug;
-  const property = slug ? getPropertyBySlug(slug) : undefined;
-
+  const property = params.slug ? getPropertyBySlug(params.slug) : undefined;
   if (!property) {
     return jsonResponse({ error: 'property_not_found' }, 404);
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const { ranges, failed } = await getPropertyAvailability(property);
 
-  try {
-    const response = await fetch(property.icalUrl, {
-      signal: controller.signal,
-      headers: { Accept: 'text/calendar' },
-      // Hint para el cache edge de Cloudflare (no-op fuera de ese runtime).
-      cf: { cacheTtl: CACHE_TTL_SECONDS, cacheEverything: true },
-    } as RequestInit);
-
-    if (!response.ok) {
-      throw new Error(`Booking respondió ${response.status}`);
-    }
-
-    const icsText = await response.text();
-    const busy = parseBusyRanges(icsText);
-
-    return jsonResponse(
-      {
-        slug: property.slug,
-        updatedAt: new Date().toISOString(),
-        busy,
-      },
-      200,
-    );
-  } catch (error) {
-    // Degradación controlada: el widget sigue funcionando (sin bloquear fechas)
-    // y la confirmación final siempre pasa por WhatsApp, así que no hay riesgo
-    // de doble reserva por este fallback.
-    return jsonResponse(
-      {
-        slug: property.slug,
-        updatedAt: new Date().toISOString(),
-        busy: [],
-        warning: 'No se pudo verificar la disponibilidad en vivo. Confirmá por WhatsApp.',
-      },
-      200,
-    );
-  } finally {
-    clearTimeout(timeout);
-  }
+  return jsonResponse(
+    {
+      slug: property.slug,
+      updatedAt: new Date().toISOString(),
+      busy: mergedBusy(ranges),
+      // Degradación controlada: si una fuente falla se avisa, pero el widget sigue
+      // funcionando y la confirmación final pasa por WhatsApp.
+      ...(failed.length > 0 && {
+        warning: 'No se pudo verificar toda la disponibilidad en vivo. Confirmá por WhatsApp.',
+      }),
+    },
+    200,
+  );
 };
 
 function jsonResponse(body: unknown, status: number): Response {
@@ -66,7 +37,7 @@ function jsonResponse(body: unknown, status: number): Response {
     status,
     headers: {
       'Content-Type': 'application/json',
-      'Cache-Control': `public, max-age=${CACHE_TTL_SECONDS}, stale-while-revalidate=3600`,
+      'Cache-Control': `public, max-age=${CACHE_TTL_SECONDS}, stale-while-revalidate=900`,
     },
   });
 }
