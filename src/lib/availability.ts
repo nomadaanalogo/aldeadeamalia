@@ -1,4 +1,4 @@
-import { listBlocks } from './db';
+import { getSettings, listBlocks } from './db';
 import { mergeOverlapping, parseBusyRanges } from './ical';
 import type { BusySource, DateRange, ExternalChannel, Property } from './types';
 
@@ -34,10 +34,29 @@ async function fetchChannel(url: string): Promise<DateRange[]> {
   }
 }
 
+export const CHANNELS: ExternalChannel[] = ['booking', 'airbnb'];
+export const feedKey = (slug: string, channel: ExternalChannel) => `ical:${slug}:${channel}`;
+
+/**
+ * Links iCal de Booking/Airbnb de una casa. Mandan los cargados en /admin (base D1);
+ * si un canal nunca se configuró ahí, se usa el valor de config/properties.ts.
+ * Un link vacío guardado en el panel desactiva ese canal.
+ */
+export async function getIcalFeeds(property: Property): Promise<Partial<Record<ExternalChannel, string>>> {
+  const saved = await getSettings(`ical:${property.slug}:`).catch(() => ({}) as Record<string, string>);
+  const feeds: Partial<Record<ExternalChannel, string>> = {};
+  for (const channel of CHANNELS) {
+    const key = feedKey(property.slug, channel);
+    const url = key in saved ? saved[key] : property.icalFeeds[channel];
+    if (url) feeds[channel] = url;
+  }
+  return feeds;
+}
+
 /** Todo lo ocupado de una casa, con su origen: Booking, Airbnb, reservas web y bloqueos manuales. */
 export async function getPropertyAvailability(property: Property): Promise<PropertyAvailability> {
   const failed: PropertyAvailability['failed'] = [];
-  const channels = Object.entries(property.icalFeeds) as [ExternalChannel, string][];
+  const channels = Object.entries(await getIcalFeeds(property)) as [ExternalChannel, string][];
 
   const [external, local] = await Promise.all([
     Promise.all(

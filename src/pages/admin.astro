@@ -1,8 +1,8 @@
 ---
 import '../styles/global.css';
 import { PROPERTIES, SITE } from '../config/properties';
-import { getPropertyAvailability, type SourcedRange } from '../lib/availability';
-import { addBlock, deleteBlock } from '../lib/db';
+import { CHANNELS, feedKey, getIcalFeeds, getPropertyAvailability, type SourcedRange } from '../lib/availability';
+import { addBlock, deleteBlock, setSetting } from '../lib/db';
 import { isAdmin, isAdminConfigured, login, logout } from '../lib/admin-auth';
 import { buildMonthGrid, formatDisplayDate, monthLabel, todayISO, weekdayLabels } from '../lib/date';
 import type { BusySource } from '../lib/types';
@@ -36,6 +36,24 @@ if (Astro.request.method === 'POST' && configured) {
       else {
         await addBlock({ property, start, end, source: 'manual', note });
         return Astro.redirect('/admin?ok=add');
+      }
+    } else if (action === 'feeds') {
+      // Links iCal de Booking/Airbnb por casa (vacío = canal desactivado).
+      for (const p of PROPERTIES) {
+        for (const channel of CHANNELS) {
+          const url = String(form.get(feedKey(p.slug, channel)) ?? '').trim();
+          if (url && !/^https:\/\//.test(url)) {
+            error = `El link de ${channel} de ${p.name} tiene que empezar con https://`;
+          }
+        }
+      }
+      if (!error) {
+        for (const p of PROPERTIES) {
+          for (const channel of CHANNELS) {
+            await setSetting(feedKey(p.slug, channel), String(form.get(feedKey(p.slug, channel)) ?? '').trim());
+          }
+        }
+        return Astro.redirect('/admin?ok=feeds');
       }
     } else if (action === 'delete') {
       const id = Number(form.get('id'));
@@ -72,7 +90,8 @@ const houses = authed
         const own = ranges
           .filter((r) => r.id !== undefined && r.end >= today)
           .sort((a, b) => a.start.localeCompare(b.start));
-        return { property, failed, sourceOf, own };
+        const feeds = await getIcalFeeds(property);
+        return { property, failed, sourceOf, own, feeds };
       }),
     )
   : [];
@@ -130,6 +149,7 @@ const origin = Astro.url.origin;
           </header>
 
           {ok === 'add' && <p class="mt-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Fechas bloqueadas.</p>}
+          {ok === 'feeds' && <p class="mt-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Calendarios guardados.</p>}
           {ok === 'delete' && <p class="mt-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Bloqueo borrado.</p>}
           {error && <p class="mt-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
@@ -236,6 +256,35 @@ const origin = Astro.url.origin;
           ))}
 
           <section class="mt-12 rounded-3xl bg-white p-6 ring-1 ring-stone-200">
+            <h2 class="font-semibold">Calendarios que se importan</h2>
+            <p class="mt-1 text-sm text-stone-500">
+              El link iCal que da cada plataforma (Booking: Calendario → Sincronizar calendarios → Exportar.
+              Airbnb: Calendario → Disponibilidad → Conectar calendarios → Exportar). Dejalo vacío para desconectar.
+            </p>
+            <form method="post" class="mt-4 space-y-5">
+              <input type="hidden" name="action" value="feeds" />
+              {houses.map(({ property, feeds }) => (
+                <fieldset class="grid gap-3 sm:grid-cols-2">
+                  <legend class="mb-2 text-sm font-medium">{property.name}</legend>
+                  {CHANNELS.map((channel) => (
+                    <label class="text-xs font-medium uppercase tracking-wide text-stone-500">
+                      {SOURCE_STYLE[channel].label}
+                      <input
+                        type="url"
+                        name={feedKey(property.slug, channel)}
+                        value={feeds[channel] ?? ''}
+                        placeholder="https://…"
+                        class="mt-1 block w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm normal-case"
+                      />
+                    </label>
+                  ))}
+                </fieldset>
+              ))}
+              <button class="rounded-xl bg-stone-900 px-5 py-2.5 text-sm font-semibold text-white">Guardar calendarios</button>
+            </form>
+          </section>
+
+          <section class="mt-6 rounded-3xl bg-white p-6 ring-1 ring-stone-200">
             <h2 class="font-semibold">Links para pegar en Booking y Airbnb</h2>
             <p class="mt-1 text-sm text-stone-500">
               En cada plataforma: Calendario → Sincronizar / Importar calendario → pegar el link de esa casa.
