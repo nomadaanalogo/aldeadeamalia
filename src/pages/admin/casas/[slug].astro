@@ -1,0 +1,239 @@
+---
+import AdminLayout from '../../../components/admin/AdminLayout.astro';
+import { isAdmin } from '../../../lib/admin-auth';
+import { AMENITY_OPTIONS } from '../../../lib/amenities';
+import {
+  deletePhoto,
+  getProperty,
+  makeCover,
+  movePhoto,
+  updatePhotoAlt,
+  updateProperty,
+} from '../../../lib/properties-repo';
+import type { PropertyAmenity } from '../../../lib/types';
+
+// Editar una casa: textos, capacidad, servicios y fotos.
+export const prerender = false;
+
+if (!(await isAdmin(Astro.cookies))) return Astro.redirect('/admin');
+
+const slug = Astro.params.slug ?? '';
+const property = await getProperty(slug, { includeHidden: true });
+if (!property) return Astro.redirect('/admin/casas');
+
+const here = `/admin/casas/${slug}`;
+let error: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+  const photoId = Number(form.get('photo'));
+  const int = (name: string, min: number, max: number) => {
+    const n = Math.round(Number(form.get(name)));
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min;
+  };
+
+  if (action === 'save') {
+    const name = String(form.get('name') ?? '').trim().slice(0, 80);
+    const chosen = new Set(form.getAll('amenities').map(String));
+    // Se respeta el texto que ya tenía cada servicio; los nuevos usan el texto por defecto.
+    const amenities: PropertyAmenity[] = AMENITY_OPTIONS.filter((o) => chosen.has(o.icon)).map(
+      (o) => property.amenities.find((a) => a.icon === o.icon) ?? o,
+    );
+    if (!name) error = 'La casa necesita un nombre.';
+    else {
+      await updateProperty(slug, {
+        name,
+        tagline: String(form.get('tagline') ?? '').trim().slice(0, 160),
+        description: String(form.get('description') ?? '').trim().slice(0, 2000),
+        guests: int('guests', 1, 30),
+        bedrooms: int('bedrooms', 0, 20),
+        beds: int('beds', 1, 30),
+        bathrooms: int('bathrooms', 0, 10),
+        minNights: int('minNights', 1, 30),
+        amenities,
+        active: form.get('active') === 'on',
+      });
+      return Astro.redirect(`${here}?ok=save`);
+    }
+  } else if (Number.isInteger(photoId) && property.photos.some((p) => p.id === photoId)) {
+    if (action === 'photo-delete') await deletePhoto(photoId);
+    else if (action === 'photo-left') await movePhoto(photoId, -1);
+    else if (action === 'photo-right') await movePhoto(photoId, 1);
+    else if (action === 'photo-cover') await makeCover(photoId);
+    else if (action === 'photo-alt') await updatePhotoAlt(photoId, String(form.get('alt') ?? '').trim().slice(0, 160));
+    return Astro.redirect(`${here}?ok=${action}#fotos`);
+  }
+}
+
+const ok = Astro.url.searchParams.get('ok');
+const MESSAGES: Record<string, string> = {
+  new: 'Casa creada. Completá los datos, subí fotos y cargá precios en la pestaña Precios.',
+  save: 'Cambios guardados.',
+  upload: 'Fotos subidas.',
+  'photo-delete': 'Foto borrada.',
+  'photo-cover': 'Portada cambiada.',
+  'photo-alt': 'Descripción guardada.',
+};
+const chosen = new Set(property.amenities.map((a) => a.icon));
+const inputClass = 'mt-1 block w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm normal-case tracking-normal text-stone-900';
+const labelClass = 'text-xs font-medium uppercase tracking-wide text-stone-500';
+---
+
+<AdminLayout active="casas" title={property.name}>
+  <a href="/admin/casas" class="mt-6 block w-fit text-sm text-stone-500 underline">← Todas las casas</a>
+
+  {ok && MESSAGES[ok] && <p class="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{MESSAGES[ok]}</p>}
+  {error && <p class="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+
+  <h1 class="font-display mt-4 text-2xl">{property.name}</h1>
+
+  <form method="post" class="mt-6 space-y-6 rounded-3xl bg-white p-6 ring-1 ring-stone-200">
+    <input type="hidden" name="action" value="save" />
+    <div class="grid gap-4 sm:grid-cols-2">
+      <label class={labelClass}>
+        Nombre
+        <input type="text" name="name" required maxlength="80" value={property.name} class={inputClass} />
+      </label>
+      <label class={labelClass}>
+        Frase corta
+        <input type="text" name="tagline" maxlength="160" value={property.tagline} placeholder="Ej: Ideal para familias" class={inputClass} />
+      </label>
+    </div>
+    <label class={`${labelClass} block`}>
+      Descripción
+      <textarea name="description" rows="4" maxlength="2000" class={inputClass}>{property.description}</textarea>
+    </label>
+
+    <div class="grid grid-cols-2 gap-4 sm:grid-cols-5">
+      <label class={labelClass}>
+        Huéspedes
+        <input type="number" name="guests" min="1" max="30" required value={property.capacity.guests} class={inputClass} />
+      </label>
+      <label class={labelClass}>
+        Dormitorios
+        <input type="number" name="bedrooms" min="0" max="20" required value={property.capacity.bedrooms} class={inputClass} />
+      </label>
+      <label class={labelClass}>
+        Camas
+        <input type="number" name="beds" min="1" max="30" required value={property.capacity.beds} class={inputClass} />
+      </label>
+      <label class={labelClass}>
+        Baños
+        <input type="number" name="bathrooms" min="0" max="10" required value={property.capacity.bathrooms} class={inputClass} />
+      </label>
+      <label class={labelClass}>
+        Mínimo de noches
+        <input type="number" name="minNights" min="1" max="30" required value={property.pricing.minNights} class={inputClass} />
+      </label>
+    </div>
+
+    <fieldset>
+      <legend class={labelClass}>Servicios</legend>
+      <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {
+          AMENITY_OPTIONS.map((o) => (
+            <label class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm ring-1 ring-stone-200">
+              <input type="checkbox" name="amenities" value={o.icon} checked={chosen.has(o.icon)} class="h-4 w-4" />
+              {property.amenities.find((a) => a.icon === o.icon)?.label ?? o.label}
+            </label>
+          ))
+        }
+      </div>
+    </fieldset>
+
+    <label class="flex items-center gap-2 text-sm font-medium">
+      <input type="checkbox" name="active" checked={property.active} class="h-4 w-4" />
+      Mostrar esta casa en la web
+    </label>
+
+    <button class="rounded-xl bg-stone-900 px-5 py-2.5 text-sm font-semibold text-white">Guardar cambios</button>
+  </form>
+
+  <section id="fotos" class="mt-8 scroll-mt-6 rounded-3xl bg-white p-6 ring-1 ring-stone-200">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="font-semibold">Fotos ({property.photos.length})</h2>
+        <p class="mt-1 text-sm text-stone-500">La primera es la portada. Usá las flechas para cambiar el orden.</p>
+      </div>
+      <label class="cursor-pointer rounded-xl bg-stone-900 px-5 py-2.5 text-sm font-semibold text-white">
+        + Subir fotos
+        <input id="photo-input" type="file" accept="image/*" multiple class="hidden" data-slug={slug} />
+      </label>
+    </div>
+    <p id="upload-status" class="mt-3 hidden rounded-xl bg-sky-50 px-4 py-3 text-sm text-sky-900"></p>
+
+    {property.photos.length === 0 && <p class="mt-6 text-sm text-stone-500">Todavía no hay fotos.</p>}
+
+    <ul class="mt-5 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
+      {
+        property.photos.map((photo, i) => (
+          <li class="flex flex-col overflow-hidden rounded-2xl ring-1 ring-stone-200">
+            <div class="relative">
+              <img src={photo.url} alt={photo.alt} class="aspect-[4/3] w-full object-cover" loading="lazy" />
+              {i === 0 && (
+                <span class="absolute left-2 top-2 rounded-full bg-stone-900/80 px-2.5 py-1 text-xs font-semibold text-white">Portada</span>
+              )}
+            </div>
+            <div class="flex flex-1 flex-col gap-2 p-2 sm:p-3">
+              <form method="post" class="flex gap-1.5">
+                <input type="hidden" name="action" value="photo-alt" />
+                <input type="hidden" name="photo" value={photo.id} />
+                <input
+                  type="text"
+                  name="alt"
+                  value={photo.alt}
+                  maxlength="160"
+                  placeholder="Qué se ve"
+                  title="Descripción de la foto (ayuda a Google y a quien no ve bien)"
+                  class="min-w-0 flex-1 rounded-lg border border-stone-300 px-2 py-1.5 text-xs sm:text-sm"
+                />
+                <button class="shrink-0 rounded-lg px-2 py-1.5 text-xs ring-1 ring-stone-200 sm:text-sm">OK</button>
+              </form>
+              <form method="post" class="mt-auto flex flex-wrap items-center gap-1.5 text-xs sm:text-sm">
+                <input type="hidden" name="photo" value={photo.id} />
+                <button name="action" value="photo-left" disabled={i === 0} class="rounded-lg px-2.5 py-1.5 ring-1 ring-stone-200 disabled:opacity-30" title="Mover antes" aria-label="Mover antes">←</button>
+                <button name="action" value="photo-right" disabled={i === property.photos.length - 1} class="rounded-lg px-2.5 py-1.5 ring-1 ring-stone-200 disabled:opacity-30" title="Mover después" aria-label="Mover después">→</button>
+                {i > 0 && (
+                  <button name="action" value="photo-cover" class="rounded-lg px-2 py-1.5 ring-1 ring-stone-200" title="Hacer portada">★ Portada</button>
+                )}
+                <button
+                  name="action"
+                  value="photo-delete"
+                  data-confirm="¿Borrar esta foto?"
+                  class="ml-auto rounded-lg px-2 py-1.5 text-red-600 ring-1 ring-red-200"
+                  title="Borrar foto"
+                >
+                  Borrar
+                </button>
+              </form>
+            </div>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+
+  <script>
+    import { uploadPhotos } from '../../../components/admin/upload-photos';
+
+    document.querySelectorAll<HTMLButtonElement>('button[data-confirm]').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        if (!confirm(button.dataset.confirm)) event.preventDefault();
+      });
+    });
+
+    const input = document.querySelector<HTMLInputElement>('#photo-input');
+    const status = document.querySelector<HTMLElement>('#upload-status');
+    input?.addEventListener('change', async () => {
+      if (!input.files?.length || !status) return;
+      status.classList.remove('hidden');
+      const failed = await uploadPhotos(input.dataset.slug ?? '', [...input.files], (text) => (status.textContent = text));
+      if (failed.length === 0) {
+        location.href = `${location.pathname}?ok=upload#fotos`;
+      } else {
+        status.textContent = `No se pudieron subir: ${failed.join(', ')}. Las demás sí. Recargá la página para verlas.`;
+      }
+    });
+  </script>
+</AdminLayout>

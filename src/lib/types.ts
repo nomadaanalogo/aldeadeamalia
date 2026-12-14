@@ -6,13 +6,11 @@ export interface DateRange {
 }
 
 export interface PropertyPhoto {
-  /** Used as alt text and as the label on the placeholder tile until real photos are added */
+  /** Id en la base (solo fotos guardadas en D1). */
+  id?: number;
   alt: string;
-  /**
-   * Ruta relativa dentro de src/assets/properties (ej. "casa-b/fachada.jpg").
-   * Si no se define, se muestra un placeholder en su lugar.
-   */
-  src?: string;
+  /** URL pública: /casas/... (fotos iniciales en public/) o /fotos/<id> (subidas desde el panel). */
+  url: string;
 }
 
 export interface PropertyAmenity {
@@ -65,7 +63,7 @@ export interface Property {
    * Calendarios iCal que exportan Booking y Airbnb. Se importan en /api/availability/[slug]
    * y se cruzan con las reservas/bloqueos propios (base D1).
    */
-  icalFeeds: Partial<Record<ExternalChannel, string>>;
+  icalFeeds?: Partial<Record<ExternalChannel, string>>;
   /** International format, digits only, no leading + (e.g. 5492235550123) */
   whatsappNumber: string;
   photos: PropertyPhoto[];

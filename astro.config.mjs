@@ -12,7 +12,8 @@ export default defineConfig({
   adapter: cloudflare({
     imageService: 'compile',
   }),
-  integrations: [react(), sitemap()],
+  // La portada se arma en el servidor (lee las casas de D1): se agrega al sitemap a mano.
+  integrations: [react(), sitemap({ customPages: ['https://aldeadeamalia.com/'] })],
   vite: {
     plugins: [tailwindcss()],
   },

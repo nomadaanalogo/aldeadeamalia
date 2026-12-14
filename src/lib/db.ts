@@ -23,14 +23,16 @@ export interface LocalBlock {
 interface D1Result<T> {
   results: T[];
 }
-interface D1PreparedStatement {
+export interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
   all<T>(): Promise<D1Result<T>>;
-  run(): Promise<unknown>;
+  first<T>(): Promise<T | null>;
+  run(): Promise<{ meta: { last_row_id: number } }>;
 }
-interface D1Database {
+export interface D1Database {
   prepare(query: string): D1PreparedStatement;
   exec(query: string): Promise<unknown>;
+  batch(statements: D1PreparedStatement[]): Promise<unknown>;
 }
 
 function getDB(): D1Database {
@@ -39,7 +41,14 @@ function getDB(): D1Database {
   return db;
 }
 
-// La tabla se crea sola la primera vez (sin pasos de migración aparte).
+/** Base lista para usar (con las tablas creadas). */
+export async function database(): Promise<D1Database> {
+  const db = getDB();
+  await ensureSchema(db);
+  return db;
+}
+
+// Las tablas se crean solas la primera vez (sin pasos de migración aparte).
 let schemaReady: Promise<unknown> | null = null;
 function ensureSchema(db: D1Database) {
   // D1 exec: una sentencia por línea.
@@ -47,6 +56,10 @@ function ensureSchema(db: D1Database) {
     [
       "CREATE TABLE IF NOT EXISTS blocks (id INTEGER PRIMARY KEY AUTOINCREMENT, property TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'manual', note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')))",
       'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+      "CREATE TABLE IF NOT EXISTS properties (slug TEXT PRIMARY KEY, name TEXT NOT NULL, tagline TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', guests INTEGER NOT NULL DEFAULT 2, bedrooms INTEGER NOT NULL DEFAULT 1, beds INTEGER NOT NULL DEFAULT 1, bathrooms INTEGER NOT NULL DEFAULT 1, min_nights INTEGER NOT NULL DEFAULT 2, currency TEXT NOT NULL DEFAULT 'USD', amenities TEXT NOT NULL DEFAULT '[]', sort_order INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT (datetime('now')))",
+      "CREATE TABLE IF NOT EXISTS photos (id INTEGER PRIMARY KEY AUTOINCREMENT, property TEXT NOT NULL, url TEXT NOT NULL, alt TEXT NOT NULL DEFAULT '', sort_order INTEGER NOT NULL DEFAULT 0, file_id INTEGER)",
+      "CREATE TABLE IF NOT EXISTS photo_files (id INTEGER PRIMARY KEY AUTOINCREMENT, content_type TEXT NOT NULL, data BLOB NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))",
+      'CREATE TABLE IF NOT EXISTS rates (property TEXT NOT NULL, date TEXT NOT NULL, price REAL NOT NULL, PRIMARY KEY (property, date))',
     ].join('\n'),
   );
   return schemaReady;

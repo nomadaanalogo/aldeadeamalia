@@ -1,10 +1,15 @@
 ---
 import { Image } from 'astro:assets';
-import { PROPERTIES } from '../config/properties';
 import HeroSearch from './booking/HeroSearch';
 import hero1 from '../assets/hero/hero-1.webp';
 import hero2 from '../assets/hero/hero-2.webp';
 import hero3 from '../assets/hero/hero-3.webp';
+
+interface Props {
+  /** Máximo de huéspedes entre las casas (para el selector del buscador). */
+  maxGuests: number;
+}
+const { maxGuests } = Astro.props;
 
 // Las fotos son verticales: en pantallas anchas van tres en fila (collage) para no
 // estirar una sola; en mobile se muestran de a una, pasando con un fundido.
@@ -63,7 +68,7 @@ const photos = [
     </h1>
 
     <div class="mt-8">
-      <HeroSearch client:load maxGuests={Math.max(...PROPERTIES.map((p) => p.capacity.guests))} />
+      <HeroSearch client:load maxGuests={maxGuests} />
       <a
         href="#casas"
         class="mt-4 inline-block text-sm font-semibold text-white underline underline-offset-4 drop-shadow-md hover:text-white/80"

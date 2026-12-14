@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
-import { getPropertyBySlug, SITE } from '../../config/properties';
+import { SITE } from '../../config/properties';
+import { getProperty } from '../../lib/properties-repo';
 import { getPropertyAvailability, mergedBusy } from '../../lib/availability';
 import type { ExternalChannel } from '../../lib/types';
 
@@ -13,7 +14,7 @@ import type { ExternalChannel } from '../../lib/types';
 export const prerender = false;
 
 export const GET: APIRoute = async ({ params, url }) => {
-  const property = params.slug ? getPropertyBySlug(params.slug) : undefined;
+  const property = params.slug ? await getProperty(params.slug, { includeHidden: true }) : undefined;
   if (!property) return new Response('Not found', { status: 404 });
 
   const para = url.searchParams.get('para');

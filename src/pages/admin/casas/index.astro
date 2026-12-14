@@ -1,0 +1,125 @@
+---
+import AdminLayout from '../../../components/admin/AdminLayout.astro';
+import { isAdmin } from '../../../lib/admin-auth';
+import { createProperty, deleteProperty, getProperties, moveProperty, setPropertyActive } from '../../../lib/properties-repo';
+
+// Lista de casas: crear, ordenar, mostrar/ocultar en la web y borrar.
+export const prerender = false;
+
+if (!(await isAdmin(Astro.cookies))) return Astro.redirect('/admin');
+
+let error: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+  const slug = String(form.get('slug') ?? '');
+
+  if (action === 'create') {
+    const name = String(form.get('name') ?? '').trim().slice(0, 80);
+    if (!name) error = 'Poné un nombre para la casa.';
+    else return Astro.redirect(`/admin/casas/${await createProperty(name)}?ok=new`);
+  } else if (action === 'up' || action === 'down') {
+    await moveProperty(slug, action === 'up' ? -1 : 1);
+    return Astro.redirect('/admin/casas');
+  } else if (action === 'show' || action === 'hide') {
+    await setPropertyActive(slug, action === 'show');
+    return Astro.redirect(`/admin/casas?ok=${action}`);
+  } else if (action === 'delete') {
+    await deleteProperty(slug);
+    return Astro.redirect('/admin/casas?ok=delete');
+  }
+}
+
+const properties = await getProperties({ includeHidden: true });
+const ok = Astro.url.searchParams.get('ok');
+const MESSAGES: Record<string, string> = {
+  show: 'La casa ya se ve en la web.',
+  hide: 'La casa quedó oculta: no aparece en la web.',
+  delete: 'Casa borrada.',
+};
+---
+
+<AdminLayout active="casas" title="Casas">
+  {ok && MESSAGES[ok] && <p class="mt-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{MESSAGES[ok]}</p>}
+  {error && <p class="mt-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+
+  <section class="mt-8">
+    <h1 class="font-display text-2xl">Casas</h1>
+    <p class="mt-1 text-sm text-stone-500">
+      El orden de esta lista es el orden en la web. Tocá <strong>Editar</strong> para cambiar textos, servicios y fotos.
+    </p>
+
+    <ul class="mt-5 space-y-3">
+      {
+        properties.map((p, i) => (
+          <li class="flex flex-wrap items-center gap-4 rounded-2xl bg-white p-3 ring-1 ring-stone-200">
+            {p.photos[0] ? (
+              <img src={p.photos[0].url} alt="" class="h-16 w-24 shrink-0 rounded-xl object-cover" loading="lazy" />
+            ) : (
+              <span class="flex h-16 w-24 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-xs text-stone-400">
+                Sin fotos
+              </span>
+            )}
+            <div class="min-w-0 flex-1">
+              <p class="flex flex-wrap items-center gap-2 font-semibold">
+                {p.name}
+                {p.active ? (
+                  <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Visible</span>
+                ) : (
+                  <span class="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-500">Oculta</span>
+                )}
+              </p>
+              <p class="text-sm text-stone-500">
+                {p.capacity.guests} huéspedes · {p.photos.length} fotos ·{' '}
+                {p.pricing.seasons.length > 0 ? 'con precios' : <span class="text-amber-700">sin precios cargados</span>}
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-sm">
+              <form method="post">
+                <input type="hidden" name="slug" value={p.slug} />
+                <button name="action" value="up" disabled={i === 0} class="rounded-lg px-2.5 py-1.5 ring-1 ring-stone-200 disabled:opacity-30" title="Subir">↑</button>
+                <button name="action" value="down" disabled={i === properties.length - 1} class="rounded-lg px-2.5 py-1.5 ring-1 ring-stone-200 disabled:opacity-30" title="Bajar">↓</button>
+                <button name="action" value={p.active ? 'hide' : 'show'} class="rounded-lg px-3 py-1.5 ring-1 ring-stone-200">
+                  {p.active ? 'Ocultar' : 'Mostrar en la web'}
+                </button>
+              </form>
+              <a href={`/admin/casas/${p.slug}`} class="rounded-lg bg-stone-900 px-3 py-1.5 font-semibold text-white">Editar</a>
+              <form method="post" data-confirm={`¿Borrar "${p.name}"? Se borran también sus fotos, precios y bloqueos. No se puede deshacer.`}>
+                <input type="hidden" name="slug" value={p.slug} />
+                <button name="action" value="delete" class="rounded-lg px-3 py-1.5 text-red-600 ring-1 ring-red-200">Borrar</button>
+              </form>
+            </div>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+
+  <section class="mt-8 rounded-3xl bg-white p-6 ring-1 ring-stone-200">
+    <h2 class="font-semibold">Agregar una casa</h2>
+    <p class="mt-1 text-sm text-stone-500">
+      Se crea oculta. Cargale fotos, servicios y precios, y después tocá <strong>Mostrar en la web</strong>.
+    </p>
+    <form method="post" class="mt-4 flex flex-col gap-3 sm:flex-row">
+      <input type="hidden" name="action" value="create" />
+      <input
+        type="text"
+        name="name"
+        required
+        maxlength="80"
+        placeholder="Ej: Casa C (monoambiente)"
+        class="flex-1 rounded-xl border border-stone-300 px-3 py-2.5 text-sm"
+      />
+      <button class="rounded-xl bg-stone-900 px-5 py-2.5 text-sm font-semibold text-white">Crear casa</button>
+    </form>
+  </section>
+
+  <script>
+    document.querySelectorAll<HTMLFormElement>('form[data-confirm]').forEach((form) => {
+      form.addEventListener('submit', (event) => {
+        if (!confirm(form.dataset.confirm)) event.preventDefault();
+      });
+    });
+  </script>
+</AdminLayout>

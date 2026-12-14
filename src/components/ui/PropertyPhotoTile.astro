@@ -1,5 +1,4 @@
 ---
-import { Image } from 'astro:assets';
 import PlaceholderImage from './PlaceholderImage.astro';
 import type { PropertyPhoto } from '../../lib/types';
 
@@ -11,27 +10,19 @@ interface Props {
   loading?: 'eager' | 'lazy';
 }
 
-const { photo, class: className, seed = 0, sizes = '(min-width: 768px) 40vw, 90vw', loading = 'lazy' } = Astro.props;
-
-const images = import.meta.glob<{ default: ImageMetadata }>(
-  '/src/assets/properties/**/*.{jpeg,jpg,png,webp}',
-  { eager: true },
-);
-
-const resolved = photo.src ? images[`/src/assets/properties/${photo.src}`]?.default : undefined;
+// Las fotos vienen de la base (se suben desde /admin ya achicadas a WebP).
+const { photo, class: className, seed = 0, loading = 'lazy' } = Astro.props;
 ---
 
 {
-  resolved ? (
-    <Image
-      src={resolved}
+  photo.url ? (
+    <img
+      src={photo.url}
       alt={photo.alt}
       class={`${className} object-cover`}
-      widths={[400, 800, 1200]}
-      sizes={sizes}
-      format="webp"
-      quality="mid"
       loading={loading}
+      decoding="async"
+      fetchpriority={loading === 'eager' ? 'high' : undefined}
     />
   ) : (
     <PlaceholderImage label={photo.alt} seed={seed} class={className} />

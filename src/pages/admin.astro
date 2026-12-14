@@ -1,6 +1,7 @@
 ---
-import '../styles/global.css';
-import { PROPERTIES, SITE } from '../config/properties';
+import AdminLayout from '../components/admin/AdminLayout.astro';
+import { SITE } from '../config/properties';
+import { getProperties } from '../lib/properties-repo';
 import { CHANNELS, feedKey, getIcalFeeds, getPropertyAvailability, type SourcedRange } from '../lib/availability';
 import { addBlock, deleteBlock, setSetting } from '../lib/db';
 import { isAdmin, isAdminConfigured, login, logout } from '../lib/admin-auth';
@@ -11,6 +12,7 @@ import type { BusySource } from '../lib/types';
 // bloqueos manuales) y carga/borrado de bloqueos propios.
 export const prerender = false;
 
+const PROPERTIES = await getProperties({ includeHidden: true });
 const configured = isAdminConfigured();
 let error: string | null = null;
 
@@ -64,10 +66,6 @@ if (Astro.request.method === 'POST' && configured) {
 }
 
 const authed = configured && (await isAdmin(Astro.cookies));
-const TABS = [
-  { id: 'calendario', label: 'Calendario' },
-  { id: 'conexiones', label: 'Conexiones Booking / Airbnb' },
-] as const;
 const tab = Astro.url.searchParams.get('tab') === 'conexiones' ? 'conexiones' : 'calendario';
 const ok = Astro.url.searchParams.get('ok');
 
@@ -103,17 +101,7 @@ const houses = authed
 
 const origin = Astro.url.origin;
 ---
-
-<!doctype html>
-<html lang="es-AR">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="robots" content="noindex, nofollow" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
-    <title>Panel — {SITE.name}</title>
-  </head>
-  <body class="min-h-screen bg-stone-50 text-stone-900">
+<AdminLayout active={authed ? tab : undefined} title={tab === 'conexiones' ? 'Conexiones' : 'Calendario'}>
     {
       !configured ? (
         <main class="mx-auto max-w-md px-5 py-24 text-center">
@@ -141,29 +129,7 @@ const origin = Astro.url.origin;
           </form>
         </main>
       ) : (
-        <main class="mx-auto max-w-6xl px-5 py-10 sm:px-8">
-          <header class="flex flex-wrap items-center justify-between gap-4">
-            <div class="flex items-center gap-3">
-              <img src="/logo.png" alt="" width="47" height="32" class="h-8 w-auto" />
-              <h1 class="font-display text-2xl">Panel</h1>
-            </div>
-            <form method="post">
-              <input type="hidden" name="action" value="logout" />
-              <button class="text-sm text-stone-500 underline">Salir</button>
-            </form>
-          </header>
-
-          <nav class="mt-6 flex gap-1 rounded-2xl bg-stone-200/60 p-1 text-sm font-medium sm:inline-flex">
-            {TABS.map((t) => (
-              <a
-                href={t.id === 'calendario' ? '/admin' : `/admin?tab=${t.id}`}
-                class={`flex-1 whitespace-nowrap rounded-xl px-4 py-2 text-center transition ${tab === t.id ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600 hover:text-stone-900'}`}
-              >
-                {t.label}
-              </a>
-            ))}
-          </nav>
-
+        <>
           {ok === 'add' && <p class="mt-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Fechas bloqueadas.</p>}
           {ok === 'feeds' && <p class="mt-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Calendarios guardados.</p>}
           {ok === 'delete' && <p class="mt-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Bloqueo borrado.</p>}
@@ -348,7 +314,7 @@ const origin = Astro.url.origin;
 
                 <div class="mt-5 grid gap-4 md:grid-cols-2">
                   {CHANNELS.map((channel) => (
-                    <div class="rounded-2xl p-4 ring-1 ring-stone-200">
+                    <div class="min-w-0 rounded-2xl p-4 ring-1 ring-stone-200">
                       <p class="flex items-center gap-2 font-semibold">
                         <span class={`h-3 w-3 rounded ${SOURCE_STYLE[channel].dot}`} />
                         Pegar en {SOURCE_STYLE[channel].label}
@@ -381,7 +347,7 @@ const origin = Astro.url.origin;
               </section>
             </>
           )}
-        </main>
+        </>
       )
     }
     <script>
@@ -395,5 +361,4 @@ const origin = Astro.url.origin;
         });
       });
     </script>
-  </body>
-</html>
+</AdminLayout>

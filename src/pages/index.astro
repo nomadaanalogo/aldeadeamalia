@@ -1,5 +1,4 @@
 ---
-import { getImage } from 'astro:assets';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import SearchResults from '../components/booking/SearchResults';
 import HowToGet from '../components/HowToGet.astro';
@@ -12,14 +11,23 @@ import FAQ from '../components/FAQ.astro';
 import Footer from '../components/Footer.astro';
 import BookingWidget from '../components/booking/BookingWidget';
 import BackgroundIllustration from '../components/ui/BackgroundIllustration.astro';
-import { PROPERTIES, SITE } from '../config/properties';
+import { SITE } from '../config/properties';
+import { getProperties } from '../lib/properties-repo';
+
+// Se arma en cada visita con las casas de la base (editables en /admin).
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=600');
+
+const PROPERTIES = await getProperties();
 
 const jsonLd = PROPERTIES.map((property) => {
   const rates = property.pricing.seasons.map((s) => s.pricePerNight);
   const minRate = Math.min(...rates);
   const maxRate = Math.max(...rates);
   const priceRange =
-    minRate === maxRate
+    rates.length === 0
+      ? undefined
+      : minRate === maxRate
       ? `${property.pricing.currency} ${minRate}`
       : `${property.pricing.currency} ${minRate}-${maxRate}`;
 
@@ -61,16 +69,11 @@ const jsonLd = PROPERTIES.map((property) => {
   };
 });
 
-// Foto de portada de cada casa, optimizada, para las tarjetas de resultados del buscador.
-const photoModules = import.meta.glob<{ default: ImageMetadata }>('/src/assets/properties/**/*.{jpeg,jpg,png,webp}', {
-  eager: true,
-});
-const coverUrls: Record<string, string> = {};
-for (const property of PROPERTIES) {
-  const src = property.photos[0]?.src;
-  const image = src ? photoModules[`/src/assets/properties/${src}`]?.default : undefined;
-  if (image) coverUrls[property.slug] = (await getImage({ src: image, width: 800, format: 'webp' })).src;
-}
+// Foto de portada de cada casa (la primera), para las tarjetas de resultados del buscador.
+const coverUrls: Record<string, string> = Object.fromEntries(
+  PROPERTIES.filter((p) => p.photos[0]).map((p) => [p.slug, p.photos[0].url]),
+);
+const maxGuests = Math.max(2, ...PROPERTIES.map((p) => p.capacity.guests));
 ---
 
 <BaseLayout>
@@ -83,7 +86,7 @@ for (const property of PROPERTIES) {
   <Header />
 
   <main>
-    <Hero />
+    <Hero maxGuests={maxGuests} />
 
     <section id="resultados" class="scroll-mt-20 bg-stone-100/60 empty:hidden">
       <SearchResults client:idle properties={PROPERTIES} coverUrls={coverUrls} />

@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { getPropertyBySlug } from '../../../config/properties';
+import { getProperty } from '../../../lib/properties-repo';
 import { getPropertyAvailability, mergedBusy } from '../../../lib/availability';
 
 // Ruta dinámica: se ejecuta como función serverless en Cloudflare, no se pre-renderiza.
@@ -10,7 +10,7 @@ const CACHE_TTL_SECONDS = 300; // 5 min
 
 /** Días ocupados de una casa: Booking + Airbnb + reservas web + bloqueos manuales, combinados. */
 export const GET: APIRoute = async ({ params }) => {
-  const property = params.slug ? getPropertyBySlug(params.slug) : undefined;
+  const property = params.slug ? await getProperty(params.slug, { includeHidden: true }) : undefined;
   if (!property) {
     return jsonResponse({ error: 'property_not_found' }, 404);
   }

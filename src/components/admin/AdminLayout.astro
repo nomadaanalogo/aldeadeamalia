@@ -1,0 +1,68 @@
+---
+import '../../styles/global.css';
+import { SITE } from '../../config/properties';
+
+export type AdminSection = 'calendario' | 'casas' | 'precios' | 'conexiones';
+
+interface Props {
+  /** Sección activa. Sin sección (login, panel sin configurar) no se muestra el menú. */
+  active?: AdminSection;
+  title?: string;
+}
+
+const { active, title = 'Panel' } = Astro.props;
+
+const NAV: { id: AdminSection; label: string; href: string }[] = [
+  { id: 'calendario', label: 'Calendario', href: '/admin' },
+  { id: 'casas', label: 'Casas y fotos', href: '/admin/casas' },
+  { id: 'precios', label: 'Precios', href: '/admin/precios' },
+  { id: 'conexiones', label: 'Booking / Airbnb', href: '/admin?tab=conexiones' },
+];
+---
+
+<!doctype html>
+<html lang="es-AR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <title>{title} — {SITE.name}</title>
+  </head>
+  <body class="min-h-screen bg-stone-50 text-stone-900">
+    {
+      active ? (
+        <main class="mx-auto max-w-6xl px-5 py-10 sm:px-8">
+          <header class="flex flex-wrap items-center justify-between gap-4">
+            <a href="/admin" class="flex items-center gap-3">
+              <img src="/logo.png" alt="" width="47" height="32" class="h-8 w-auto" />
+              <span class="font-display text-2xl">Panel</span>
+            </a>
+            <div class="flex items-center gap-4 text-sm">
+              <a href="/" target="_blank" class="text-stone-500 underline">Ver la web</a>
+              <form method="post" action="/admin">
+                <input type="hidden" name="action" value="logout" />
+                <button class="text-stone-500 underline">Salir</button>
+              </form>
+            </div>
+          </header>
+
+          <nav class="mt-6 grid grid-cols-2 gap-1 rounded-2xl bg-stone-200/60 p-1 text-sm font-medium sm:inline-grid sm:grid-cols-4">
+            {NAV.map((item) => (
+              <a
+                href={item.href}
+                class={`whitespace-nowrap rounded-xl px-4 py-2 text-center transition ${active === item.id ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600 hover:text-stone-900'}`}
+              >
+                {item.label}
+              </a>
+            ))}
+          </nav>
+
+          <slot />
+        </main>
+      ) : (
+        <slot />
+      )
+    }
+  </body>
+</html>

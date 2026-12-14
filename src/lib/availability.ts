@@ -47,7 +47,7 @@ export async function getIcalFeeds(property: Property): Promise<Partial<Record<E
   const feeds: Partial<Record<ExternalChannel, string>> = {};
   for (const channel of CHANNELS) {
     const key = feedKey(property.slug, channel);
-    const url = key in saved ? saved[key] : property.icalFeeds[channel];
+    const url = key in saved ? saved[key] : property.icalFeeds?.[channel];
     if (url) feeds[channel] = url;
   }
   return feeds;
