@@ -3,7 +3,7 @@ import AdminLayout from '../components/admin/AdminLayout.astro';
 import { SITE } from '../config/properties';
 import { getProperties } from '../lib/properties-repo';
 import { CHANNELS, feedKey, getIcalFeeds, getPropertyAvailability, type SourcedRange } from '../lib/availability';
-import { addBlock, deleteBlock, setSetting } from '../lib/db';
+import { addBlock, deleteBlock, loginLocked, recordLoginFailure, setSetting } from '../lib/db';
 import { isAdmin, isAdminConfigured, login, logout } from '../lib/admin-auth';
 import { buildMonthGrid, formatDisplayDate, monthLabel, todayISO, weekdayLabels } from '../lib/date';
 import type { BusySource } from '../lib/types';
@@ -21,8 +21,15 @@ if (Astro.request.method === 'POST' && configured) {
   const action = String(form.get('action') ?? '');
 
   if (action === 'login') {
-    if (await login(Astro.cookies, String(form.get('password') ?? ''))) return Astro.redirect('/admin');
-    error = 'Contraseña incorrecta.';
+    const ip = Astro.request.headers.get('cf-connecting-ip') ?? 'local';
+    if (await loginLocked(ip)) {
+      error = 'Demasiados intentos. Esperá 15 minutos y probá de nuevo.';
+    } else if (await login(Astro.cookies, String(form.get('password') ?? ''))) {
+      return Astro.redirect('/admin');
+    } else {
+      await recordLoginFailure(ip);
+      error = 'Contraseña incorrecta.';
+    }
   } else if (action === 'logout') {
     logout(Astro.cookies);
     return Astro.redirect('/admin');

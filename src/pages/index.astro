@@ -5,6 +5,7 @@ import HowToGet from '../components/HowToGet.astro';
 import Header from '../components/Header.astro';
 import Hero from '../components/Hero.astro';
 import PropertyShowcase from '../components/PropertyShowcase.astro';
+import Reviews from '../components/Reviews.astro';
 import Location from '../components/Location.astro';
 import Interests from '../components/Interests.astro';
 import FAQ from '../components/FAQ.astro';
@@ -79,7 +80,7 @@ const maxGuests = Math.max(2, ...PROPERTIES.map((p) => p.capacity.guests));
 <BaseLayout>
   <Fragment slot="head">
     {jsonLd.map((entry) => (
-      <script type="application/ld+json" is:inline set:html={JSON.stringify(entry)} />
+      <script type="application/ld+json" is:inline set:html={JSON.stringify(entry).replace(/</g, '\\u003c')} />
     ))}
   </Fragment>
 
@@ -105,6 +106,8 @@ const maxGuests = Math.max(2, ...PROPERTIES.map((p) => p.capacity.guests));
         ))}
       </div>
     </section>
+
+    <Reviews />
 
     <section id="reservar" class="relative overflow-hidden bg-stone-100/60 px-5 py-20 sm:px-8 sm:py-28">
       <BackgroundIllustration

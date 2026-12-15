@@ -1,0 +1,82 @@
+---
+import { SITE } from '../config/properties';
+import { BOOKING_SCORE, GOOGLE_SCORE, REVIEWS } from '../config/reviews';
+
+const SOURCE_LABEL = { booking: 'Booking', google: 'Google' } as const;
+const decimal = (n: number) => n.toLocaleString('es-AR', { minimumFractionDigits: 1 });
+---
+
+<section id="opiniones" class="scroll-mt-20 px-5 pb-20 sm:px-8 sm:pb-28">
+  <div class="mx-auto max-w-6xl">
+    <p class="text-center text-sm font-medium uppercase tracking-[0.2em] text-stone-500">Opiniones</p>
+    <h2 class="font-display mt-3 text-center text-3xl font-medium text-stone-900 sm:text-4xl">
+      Lo que dicen quienes ya vinieron
+    </h2>
+
+    <div class="mt-12 grid gap-4 md:grid-cols-3">
+      <div class="rounded-3xl bg-white p-6 ring-1 ring-stone-200 md:col-span-2">
+        <div class="flex items-center gap-4">
+          <span class="rounded-xl bg-[#003b95] px-3 py-2 text-2xl font-semibold text-white">{BOOKING_SCORE.score}</span>
+          <div>
+            <p class="font-semibold text-stone-900">{BOOKING_SCORE.label}</p>
+            <p class="text-sm text-stone-500">{BOOKING_SCORE.count} comentarios en Booking</p>
+          </div>
+        </div>
+        <dl class="mt-6 grid gap-x-8 gap-y-4 sm:grid-cols-2">
+          {
+            BOOKING_SCORE.categories.map((c) => (
+              <div class="grid grid-cols-[1fr_auto] gap-y-1.5 text-sm">
+                <dt class="text-stone-600">{c.label}</dt>
+                <dd class="font-medium text-stone-900">{decimal(c.score)}</dd>
+                <div class="col-span-2 h-1.5 overflow-hidden rounded-full bg-stone-100" aria-hidden="true">
+                  <div class="h-full rounded-full bg-[#003b95]" style={`width: ${c.score * 10}%`} />
+                </div>
+              </div>
+            ))
+          }
+        </dl>
+      </div>
+
+      <div class="flex flex-col items-center justify-center rounded-3xl bg-white p-6 text-center ring-1 ring-stone-200">
+        <p class="text-5xl font-medium text-stone-900">{GOOGLE_SCORE.score}</p>
+        <p class="mt-2 text-xl tracking-widest text-amber-500" role="img" aria-label="5 de 5 estrellas">★★★★★</p>
+        <p class="mt-2 text-sm text-stone-500">{GOOGLE_SCORE.count} opiniones en Google</p>
+        <a
+          href={SITE.googleMapsUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="mt-4 text-sm font-semibold text-stone-900 underline underline-offset-4 hover:text-stone-600"
+        >
+          Ver en Google
+        </a>
+      </div>
+    </div>
+
+    {/* En celular se deslizan de costado; desde tablet, grilla. */}
+    <ul
+      class="-mx-5 mt-4 flex snap-x snap-mandatory scroll-px-5 gap-4 overflow-x-auto px-5 py-1 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0"
+    >
+      {
+        REVIEWS.map((r) => (
+          <li class="flex w-[82%] shrink-0 snap-start flex-col rounded-3xl bg-white p-6 ring-1 ring-stone-200 md:w-auto">
+            <blockquote class="flex-1 whitespace-pre-line text-sm leading-relaxed text-stone-700">“{r.text}”</blockquote>
+            <div class="mt-5 flex items-center gap-3">
+              <span
+                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-stone-100 text-sm font-semibold text-stone-700"
+                aria-hidden="true"
+              >
+                {r.author[0]}
+              </span>
+              <div class="text-sm">
+                <p class="font-semibold text-stone-900">{r.author}</p>
+                <p class="text-stone-500">
+                  {r.detail} · {SOURCE_LABEL[r.source]}
+                </p>
+              </div>
+            </div>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</section>

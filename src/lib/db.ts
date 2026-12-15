@@ -59,6 +59,7 @@ function ensureSchema(db: D1Database) {
       "CREATE TABLE IF NOT EXISTS properties (slug TEXT PRIMARY KEY, name TEXT NOT NULL, tagline TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', guests INTEGER NOT NULL DEFAULT 2, bedrooms INTEGER NOT NULL DEFAULT 1, beds INTEGER NOT NULL DEFAULT 1, bathrooms INTEGER NOT NULL DEFAULT 1, min_nights INTEGER NOT NULL DEFAULT 2, currency TEXT NOT NULL DEFAULT 'USD', amenities TEXT NOT NULL DEFAULT '[]', sort_order INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT (datetime('now')))",
       "CREATE TABLE IF NOT EXISTS photos (id INTEGER PRIMARY KEY AUTOINCREMENT, property TEXT NOT NULL, url TEXT NOT NULL, alt TEXT NOT NULL DEFAULT '', sort_order INTEGER NOT NULL DEFAULT 0, file_id INTEGER)",
       "CREATE TABLE IF NOT EXISTS photo_files (id INTEGER PRIMARY KEY AUTOINCREMENT, content_type TEXT NOT NULL, data BLOB NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))",
+      'CREATE TABLE IF NOT EXISTS login_failures (ip TEXT NOT NULL, at INTEGER NOT NULL)',
       'CREATE TABLE IF NOT EXISTS rates (property TEXT NOT NULL, date TEXT NOT NULL, price REAL NOT NULL, PRIMARY KEY (property, date))',
     ].join('\n'),
   );
@@ -106,4 +107,28 @@ export async function setSetting(key: string, value: string): Promise<void> {
     .prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
     .bind(key, value)
     .run();
+}
+
+// --- Freno a los intentos de contraseña (evita que un robot pruebe miles) ---
+
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_FAILURES = 8;
+
+/** true si desde esa conexión ya fallaron demasiadas contraseñas en los últimos 15 minutos. */
+export async function loginLocked(ip: string): Promise<boolean> {
+  const db = await database();
+  const since = Date.now() - LOGIN_WINDOW_MS;
+  const row = await db
+    .prepare('SELECT COUNT(*) AS n FROM login_failures WHERE ip = ? AND at > ?')
+    .bind(ip, since)
+    .first<{ n: number }>();
+  return (row?.n ?? 0) >= LOGIN_MAX_FAILURES;
+}
+
+export async function recordLoginFailure(ip: string): Promise<void> {
+  const db = await database();
+  await db.batch([
+    db.prepare('DELETE FROM login_failures WHERE at < ?').bind(Date.now() - LOGIN_WINDOW_MS),
+    db.prepare('INSERT INTO login_failures (ip, at) VALUES (?, ?)').bind(ip, Date.now()),
+  ]);
 }
