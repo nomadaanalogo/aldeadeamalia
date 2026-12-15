@@ -3,6 +3,7 @@ import { HOLD_MINUTES } from '../config/booking-policy';
 import { SITE } from '../config/properties';
 import { getPropertyAvailability } from './availability';
 import { getSettings } from './db';
+import { sendConfirmation } from './email';
 import { getProperty } from './properties-repo';
 import { confirmPaid, getReservation, markRefunded, setAlert, type Reservation } from './reservations';
 
@@ -105,8 +106,10 @@ export async function processPayment(paymentId: string, expectedReservation?: st
   const { ranges } = await getPropertyAvailability(property, { fresh: true });
   const clash = ranges.find((x) => (x.source === 'booking' || x.source === 'airbnb') && x.start < r.end && x.end > r.start);
   if (clash) {
-    await setAlert(id, `Ojo: ${clash.source === 'booking' ? 'Booking' : 'Airbnb'} también tiene ocupadas estas fechas. Revisalo ya.`);
+    // Sin correo automático: primero hay que ver quién se queda con las fechas.
+    return setAlert(id, `Ojo: ${clash.source === 'booking' ? 'Booking' : 'Airbnb'} también tiene ocupadas estas fechas. Revisalo ya.`);
   }
+  await sendConfirmation(r);
 }
 
 /** Verifica la firma del aviso (cabecera x-signature) con la clave secreta del webhook. */

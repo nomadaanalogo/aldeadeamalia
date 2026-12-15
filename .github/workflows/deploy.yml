@@ -36,8 +36,9 @@ jobs:
           MP_ACCESS_TOKEN: ${{ secrets.MP_ACCESS_TOKEN }}
           MP_WEBHOOK_SECRET: ${{ secrets.MP_WEBHOOK_SECRET }}
           TEST_CODE: ${{ secrets.TEST_CODE }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
         run: |
-          for name in ADMIN_PASSWORD MP_ACCESS_TOKEN MP_WEBHOOK_SECRET TEST_CODE; do
+          for name in ADMIN_PASSWORD MP_ACCESS_TOKEN MP_WEBHOOK_SECRET TEST_CODE RESEND_API_KEY; do
             if [ -n "${!name}" ]; then
               printf %s "${!name}" | npx wrangler secret put "$name" --config dist/server/wrangler.json
             else

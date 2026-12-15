@@ -21,6 +21,11 @@ export function addDaysISO(iso: string, days: number): string {
   return toISODate(date);
 }
 
+/** Día de la semana: 0 = domingo … 6 = sábado. */
+export function weekdayOf(iso: string): number {
+  return new Date(`${iso}T00:00:00Z`).getUTCDay();
+}
+
 export function diffNights(checkIn: string, checkOut: string): number {
   const [y1, m1, d1] = checkIn.split('-').map(Number);
   const [y2, m2, d2] = checkOut.split('-').map(Number);

@@ -1,32 +1,16 @@
 ---
+import AdminCalendar from '../components/admin/calendar/AdminCalendar';
 import AdminLayout from '../components/admin/AdminLayout.astro';
 import { SITE } from '../config/properties';
-import { getProperties } from '../lib/properties-repo';
-import { CHANNELS, feedKey, getIcalFeeds, getPropertyAvailability, type SourcedRange } from '../lib/availability';
-import { addBlock, deleteBlock, loginLocked, recordLoginFailure, setSetting } from '../lib/db';
 import { isAdmin, isAdminConfigured, login, logout } from '../lib/admin-auth';
-import { buildMonthGrid, formatDisplayDate, monthLabel, todayISO, weekdayLabels } from '../lib/date';
-import type { BusySource } from '../lib/types';
+import { getCalendarData } from '../lib/admin-calendar';
+import { loginLocked, recordLoginFailure } from '../lib/db';
 
-// Panel privado: calendario de las dos casas con todo cruzado (Booking, Airbnb, web y
-// bloqueos manuales) y carga/borrado de bloqueos propios.
+// Entrada al panel: contraseña y, adentro, el calendario con reservas, fechas cerradas y precios.
 export const prerender = false;
 
-const PROPERTIES = await getProperties({ includeHidden: true });
 const configured = isAdminConfigured();
 let error: string | null = null;
-
-// El calendario muestra de a 6 meses; ?mes=6 arranca dentro de 6 meses.
-const MONTHS_SHOWN = 6;
-const MAX_OFFSET = 24;
-const askedOffset = Math.floor(Number(Astro.url.searchParams.get('mes')) / MONTHS_SHOWN) * MONTHS_SHOWN;
-const offset = askedOffset > 0 && MAX_OFFSET > askedOffset ? askedOffset : 0;
-const monthsHref = (from: number, done = '') => {
-  const params = new URLSearchParams();
-  if (from > 0) params.set('mes', String(from));
-  if (done) params.set('ok', done);
-  return params.size > 0 ? `/admin?${params}` : '/admin';
-};
 
 if (Astro.request.method === 'POST' && configured) {
   const form = await Astro.request.formData();
@@ -45,381 +29,46 @@ if (Astro.request.method === 'POST' && configured) {
   } else if (action === 'logout') {
     logout(Astro.cookies);
     return Astro.redirect('/admin');
-  } else if (await isAdmin(Astro.cookies)) {
-    if (action === 'add') {
-      const property = String(form.get('property') ?? '');
-      const start = String(form.get('start') ?? '');
-      const end = String(form.get('end') ?? '');
-      const note = String(form.get('note') ?? '').trim().slice(0, 200);
-      if (!PROPERTIES.some((p) => p.slug === property)) error = 'Elegí una casa.';
-      else if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) error = 'Fechas inválidas.';
-      else if (end <= start) error = 'La salida tiene que ser después del ingreso.';
-      else {
-        await addBlock({ property, start, end, source: 'manual', note });
-        return Astro.redirect(`${monthsHref(offset, 'add')}#${property}`);
-      }
-    } else if (action === 'feeds') {
-      // Links iCal de Booking/Airbnb por casa (vacío = canal desactivado).
-      for (const p of PROPERTIES) {
-        for (const channel of CHANNELS) {
-          const url = String(form.get(feedKey(p.slug, channel)) ?? '').trim();
-          if (url && !/^https:\/\//.test(url)) {
-            error = `El link de ${channel} de ${p.name} tiene que empezar con https://`;
-          }
-        }
-      }
-      if (!error) {
-        for (const p of PROPERTIES) {
-          for (const channel of CHANNELS) {
-            await setSetting(feedKey(p.slug, channel), String(form.get(feedKey(p.slug, channel)) ?? '').trim());
-          }
-        }
-        return Astro.redirect('/admin?tab=conexiones&ok=feeds');
-      }
-    } else if (action === 'delete') {
-      const id = Number(form.get('id'));
-      if (Number.isInteger(id)) await deleteBlock(id);
-      return Astro.redirect(`${monthsHref(offset, 'delete')}${PROPERTIES.some((p) => p.slug === form.get('property')) ? `#${form.get('property')}` : ''}`);
-    }
   }
 }
 
 const authed = configured && (await isAdmin(Astro.cookies));
-const tab = Astro.url.searchParams.get('tab') === 'conexiones' ? 'conexiones' : 'calendario';
-const ok = Astro.url.searchParams.get('ok');
-
-const SOURCE_STYLE: Record<BusySource, { label: string; cell: string; dot: string }> = {
-  booking: { label: 'Booking', cell: 'bg-blue-600 text-white', dot: 'bg-blue-600' },
-  airbnb: { label: 'Airbnb', cell: 'bg-rose-500 text-white', dot: 'bg-rose-500' },
-  web: { label: 'Reserva web', cell: 'bg-emerald-600 text-white', dot: 'bg-emerald-600' },
-  manual: { label: 'Bloqueo / reserva directa', cell: 'bg-amber-400 text-stone-900', dot: 'bg-amber-400' },
-};
-
-const today = todayISO();
-const now = new Date();
-const months = Array.from({ length: MONTHS_SHOWN }, (_, i) => {
-  const d = new Date(now.getFullYear(), now.getMonth() + offset + i, 1);
-  return { year: d.getFullYear(), month: d.getMonth() };
-});
-
-const houses = authed
-  ? await Promise.all(
-      PROPERTIES.map(async (property) => {
-        const { ranges, failed } = await getPropertyAvailability(property);
-        const sourceOf = (iso: string): SourcedRange | undefined =>
-          ranges.find((r) => iso >= r.start && iso < r.end);
-        const own = ranges
-          .filter((r) => r.id !== undefined && r.end >= today)
-          .sort((a, b) => a.start.localeCompare(b.start));
-        const feeds = await getIcalFeeds(property);
-        const busy = ranges.map(({ start, end }) => ({ start, end }));
-        return { property, failed, sourceOf, own, feeds, busy };
-      }),
-    )
-  : [];
-
-const origin = Astro.url.origin;
+// Dirección anterior de los links de Booking y Airbnb.
+if (authed && Astro.url.searchParams.get('tab') === 'conexiones') return Astro.redirect('/admin/ajustes');
+const calendar = authed ? await getCalendarData() : null;
 ---
-<AdminLayout active={authed ? tab : undefined} title={tab === 'conexiones' ? 'Conexiones' : 'Calendario'}>
-    {
-      !configured ? (
-        <main class="mx-auto max-w-md px-5 py-24 text-center">
-          <h1 class="font-display text-2xl">Panel sin configurar</h1>
-          <p class="mt-3 text-stone-600">
-            Falta el secreto <code>ADMIN_PASSWORD</code> en Cloudflare.
-          </p>
-        </main>
-      ) : !authed ? (
-        <main class="mx-auto max-w-sm px-5 py-24">
-          <img src="/logo.png" alt="" width="59" height="40" class="mx-auto h-10 w-auto" />
-          <h1 class="font-display mt-4 text-center text-2xl">Panel de {SITE.name}</h1>
-          <form method="post" class="mt-8 space-y-3">
-            <input type="hidden" name="action" value="login" />
-            <input
-              type="password"
-              name="password"
-              required
-              autofocus
-              placeholder="Contraseña"
-              class="w-full rounded-xl border border-stone-300 bg-white px-4 py-3"
-            />
-            <button class="w-full rounded-xl bg-stone-900 px-4 py-3 font-semibold text-white">Entrar</button>
-            {error && <p class="text-sm text-red-600">{error}</p>}
-          </form>
-        </main>
-      ) : (
-        <>
-          {ok === 'add' && <p class="mt-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Fechas bloqueadas.</p>}
-          {ok === 'feeds' && <p class="mt-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Calendarios guardados.</p>}
-          {ok === 'delete' && <p class="mt-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Bloqueo borrado.</p>}
-          {error && <p class="mt-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
-          {tab === 'calendario' && (
-            <>
-          <section class="mt-8 rounded-3xl bg-white p-6 ring-1 ring-stone-200">
-            <h1 class="font-display text-2xl">Calendario</h1>
-            <p class="mt-1 text-sm text-stone-600">
-              Para cargar una reserva o bloquear fechas, tocá el día de <strong>ingreso</strong> y después el de <strong>salida</strong>.
-              Para borrar algo que cargaste vos, tocalo en el calendario.
-            </p>
-            <nav class="mt-4 flex items-center gap-2 text-sm" aria-label="Meses">
-              {offset > 0 && <a href={monthsHref(offset - MONTHS_SHOWN)} class="rounded-lg px-3 py-1.5 ring-1 ring-stone-300">← Meses anteriores</a>}
-              {offset + MONTHS_SHOWN < MAX_OFFSET && <a href={monthsHref(offset + MONTHS_SHOWN)} class="rounded-lg px-3 py-1.5 ring-1 ring-stone-300">Meses siguientes →</a>}
-            </nav>
-          </section>
-
-          <div class="mt-6 flex flex-wrap gap-4 text-sm text-stone-600">
-            {(Object.keys(SOURCE_STYLE) as BusySource[]).map((s) => (
-              <span class="flex items-center gap-2">
-                <span class={`h-3 w-3 rounded ${SOURCE_STYLE[s].dot}`} />
-                {SOURCE_STYLE[s].label}
-              </span>
-            ))}
-          </div>
-
-          {houses.map(({ property, failed, sourceOf, own, busy }) => (
-            <section id={property.slug} class="mt-10 scroll-mt-6" data-house={property.slug} data-name={property.name} data-busy={JSON.stringify(busy)}>
-              <h2 class="font-display text-2xl">{property.name}</h2>
-              {failed.length > 0 && (
-                <p class="mt-2 text-sm text-amber-700">
-                  No se pudo leer: {failed.join(', ')}. Lo que se ve puede estar incompleto.
-                </p>
-              )}
-
-              <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {months.map(({ year, month }) => (
-                  <div class="rounded-2xl bg-white p-4 ring-1 ring-stone-200">
-                    <p class="mb-2 text-sm font-semibold capitalize">{monthLabel(year, month)}</p>
-                    <div class="grid grid-cols-7 gap-1 text-center text-xs">
-                      {weekdayLabels().map((w) => (
-                        <span class="text-stone-400">{w}</span>
-                      ))}
-                      {buildMonthGrid(year, month).map((day) => {
-                        if (!day.inCurrentMonth) return <span />;
-                        const range = sourceOf(day.iso);
-                        const past = day.iso < today;
-                        const cls = range
-                          ? SOURCE_STYLE[range.source].cell
-                          : past
-                            ? 'text-stone-300'
-                            : 'bg-stone-50 text-stone-700';
-                        const title = range
-                          ? `${SOURCE_STYLE[range.source].label}${range.note ? ` — ${range.note}` : ''}`
-                          : 'Libre';
-                        if (past) {
-                          return <span class={`rounded-md py-2 opacity-50 ${cls}`} title={title}>{day.dayOfMonth}</span>;
-                        }
-                        // Los días ocupados también se pueden tocar: pueden ser la salida de otra reserva.
-                        const ownBlock = range && range.id !== undefined ? range : undefined;
-                        return (
-                          <button
-                            type="button"
-                            data-day={day.iso}
-                            data-taken={range ? '' : undefined}
-                            data-block={ownBlock?.id}
-                            data-block-label={ownBlock && `${formatDisplayDate(ownBlock.start)} → ${formatDisplayDate(ownBlock.end)}${ownBlock.note ? ` · ${ownBlock.note}` : ''}`}
-                            aria-label={`${formatDisplayDate(day.iso)}: ${title}`}
-                            title={title}
-                            class={`day cursor-pointer rounded-md py-2 ${cls}`}
-                          >
-                            {day.dayOfMonth}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <h3 class="mt-6 text-sm font-semibold text-stone-700">Bloqueos y reservas cargados acá</h3>
-              {own.length === 0 ? (
-                <p class="mt-2 text-sm text-stone-500">Ninguno.</p>
-              ) : (
-                <ul class="mt-2 divide-y divide-stone-200 rounded-2xl bg-white ring-1 ring-stone-200">
-                  {own.map((b) => (
-                    <li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
-                      <span class="flex items-center gap-2">
-                        <span class={`h-2.5 w-2.5 rounded ${SOURCE_STYLE[b.source].dot}`} />
-                        {formatDisplayDate(b.start)} → {formatDisplayDate(b.end)}
-                        {b.note && <span class="text-stone-500">· {b.note}</span>}
-                      </span>
-                      <form method="post" onsubmit="return confirm('¿Borrar este bloqueo?')">
-                        <input type="hidden" name="action" value="delete" />
-                        <input type="hidden" name="property" value={property.slug} />
-                        <input type="hidden" name="id" value={b.id} />
-                        <button class="text-red-600 underline">Borrar</button>
-                      </form>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          ))}
-
-          <div id="day-bar" hidden class="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white px-5 py-4 shadow-[0_-8px_30px_rgba(0,0,0,0.12)]">
-            <div class="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center">
-              <div class="min-w-0 flex-1" aria-live="polite">
-                <p id="bar-house" class="text-sm font-semibold"></p>
-                <p id="bar-text" class="text-sm text-stone-600"></p>
-              </div>
-              <form id="bar-add" method="post" hidden class="flex flex-1 gap-2">
-                <input type="hidden" name="action" value="add" />
-                <input type="hidden" name="property" />
-                <input type="hidden" name="start" />
-                <input type="hidden" name="end" />
-                <input
-                  type="text"
-                  name="note"
-                  maxlength="200"
-                  aria-label="Nota"
-                  placeholder="Nombre o nota (opcional)"
-                  class="min-w-0 flex-1 rounded-xl border border-stone-300 px-3 py-2.5 text-base sm:text-sm"
-                />
-                <button class="rounded-xl bg-stone-900 px-5 py-2.5 text-sm font-semibold text-white">Guardar</button>
-              </form>
-              <form id="bar-delete" method="post" hidden>
-                <input type="hidden" name="action" value="delete" />
-                <input type="hidden" name="property" />
-                <input type="hidden" name="id" />
-                <button class="w-full rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white">Borrar y liberar fechas</button>
-              </form>
-              <button id="bar-close" type="button" class="rounded-xl px-4 py-2.5 text-sm text-stone-600 ring-1 ring-stone-300">Cerrar</button>
-            </div>
-          </div>
-          <div class="h-40"></div>
-            </>
-          )}
-
-          {tab === 'conexiones' && (
-            <>
-              <section class="mt-8 rounded-3xl bg-sky-50 p-6 text-sm leading-relaxed text-sky-950 ring-1 ring-sky-100">
-                <h2 class="font-semibold">¿Cómo funciona?</h2>
-                <p class="mt-2">
-                  Booking, Airbnb y la web se pasan entre sí los días ocupados con un <strong>link de calendario (iCal)</strong>.
-                  Hay que conectarlos <strong>en los dos sentidos</strong>, una sola vez:
-                </p>
-                <ol class="mt-3 list-decimal space-y-1 pl-5">
-                  <li><strong>Paso 1:</strong> la web <em>trae</em> lo reservado en Booking y Airbnb.</li>
-                  <li><strong>Paso 2:</strong> Booking y Airbnb <em>traen</em> lo que bloqueás o reservás acá.</li>
-                </ol>
-                <p class="mt-3 text-sky-800">
-                  Las plataformas actualizan cada 1 a 3 horas, así que un cambio puede tardar un rato en verse del otro lado.
-                </p>
-              </section>
-
-              <section class="mt-6 rounded-3xl bg-white p-6 ring-1 ring-stone-200">
-                <p class="text-xs font-semibold uppercase tracking-wide text-stone-400">Paso 1</p>
-                <h2 class="mt-1 font-display text-xl">Traer reservas de Booking y Airbnb a la web</h2>
-                <div class="mt-3 grid gap-3 text-sm text-stone-600 sm:grid-cols-2">
-                  <p class="rounded-2xl bg-stone-50 p-4">
-                    <strong class="text-stone-800">Booking:</strong> Extranet → Tarifas y disponibilidad → Sincronizar calendarios →
-                    <em>Exportar calendario</em> → copiar el link.
-                  </p>
-                  <p class="rounded-2xl bg-stone-50 p-4">
-                    <strong class="text-stone-800">Airbnb:</strong> Calendario del anuncio → Disponibilidad → Conectar calendarios →
-                    <em>Exportar calendario</em> → copiar el link.
-                  </p>
-                </div>
-                <p class="mt-3 text-sm text-stone-500">Pegá cada link en su casa y guardá. Si dejás uno vacío, ese calendario se desconecta.</p>
-
-                <form method="post" class="mt-5 space-y-5">
-                  <input type="hidden" name="action" value="feeds" />
-                  {houses.map(({ property, feeds }) => (
-                    <fieldset class="grid gap-3 rounded-2xl p-4 ring-1 ring-stone-200 sm:grid-cols-2">
-                      <legend class="px-1 text-sm font-semibold">{property.name}</legend>
-                      {CHANNELS.map((channel) => (
-                        <label class="text-xs font-medium uppercase tracking-wide text-stone-500">
-                          <span class="flex items-center gap-2">
-                            <span class={`h-2.5 w-2.5 rounded ${SOURCE_STYLE[channel].dot}`} />
-                            Link de {SOURCE_STYLE[channel].label}
-                            {feeds[channel] ? (
-                              <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] normal-case text-emerald-700">Conectado</span>
-                            ) : (
-                              <span class="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] normal-case text-stone-500">Sin conectar</span>
-                            )}
-                          </span>
-                          <input
-                            type="url"
-                            name={feedKey(property.slug, channel)}
-                            value={feeds[channel] ?? ''}
-                            placeholder={`Pegá acá el link que exporta ${SOURCE_STYLE[channel].label}`}
-                            class="mt-1 block w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm normal-case"
-                          />
-                        </label>
-                      ))}
-                    </fieldset>
-                  ))}
-                  <button class="rounded-xl bg-stone-900 px-5 py-2.5 text-sm font-semibold text-white">Guardar</button>
-                </form>
-              </section>
-
-              <section class="mt-6 rounded-3xl bg-white p-6 ring-1 ring-stone-200">
-                <p class="text-xs font-semibold uppercase tracking-wide text-stone-400">Paso 2</p>
-                <h2 class="mt-1 font-display text-xl">Mandar lo de la web a Booking y Airbnb</h2>
-                <p class="mt-2 text-sm text-stone-600">
-                  Copiá cada link y pegalo en la plataforma, en la casa correspondiente, en <em>Importar calendario</em>.
-                  Cada plataforma tiene su propio link para que no le vuelvan sus mismas reservas.
-                </p>
-
-                <div class="mt-5 grid gap-4 md:grid-cols-2">
-                  {CHANNELS.map((channel) => (
-                    <div class="min-w-0 rounded-2xl p-4 ring-1 ring-stone-200">
-                      <p class="flex items-center gap-2 font-semibold">
-                        <span class={`h-3 w-3 rounded ${SOURCE_STYLE[channel].dot}`} />
-                        Pegar en {SOURCE_STYLE[channel].label}
-                      </p>
-                      <p class="mt-1 text-xs text-stone-500">
-                        {channel === 'booking'
-                          ? 'Extranet → Sincronizar calendarios → Importar calendario'
-                          : 'Calendario → Disponibilidad → Conectar calendarios → Importar calendario'}
-                      </p>
-                      {PROPERTIES.map((p) => (
-                        <div class="mt-4">
-                          <p class="text-sm font-medium">{p.name}</p>
-                          <div class="mt-1 flex gap-2">
-                            <code class="min-w-0 flex-1 truncate rounded-lg bg-stone-100 px-3 py-2 text-xs">
-                              {`${origin}/ical/${p.slug}.ics?para=${channel}`}
-                            </code>
-                            <button
-                              type="button"
-                              data-copy={`${origin}/ical/${p.slug}.ics?para=${channel}`}
-                              class="shrink-0 rounded-lg bg-stone-900 px-3 py-2 text-xs font-semibold text-white"
-                            >
-                              Copiar
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              </section>
-            </>
-          )}
-        </>
-      )
-    }
-    <style>
-      .day.picked {
-        background: var(--color-stone-900);
-        color: white;
-      }
-      .day.between {
-        background: var(--color-stone-300);
-        color: var(--color-stone-900);
-      }
-    </style>
-    <script>
-      import '../components/admin/pick-days';
-
-      // Botones "Copiar" de la pestaña Conexiones.
-      document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((button) => {
-        button.addEventListener('click', async () => {
-          await navigator.clipboard.writeText(button.dataset.copy ?? '');
-          const label = button.textContent;
-          button.textContent = '¡Copiado!';
-          setTimeout(() => (button.textContent = label), 1500);
-        });
-      });
-    </script>
+<AdminLayout active={authed ? 'calendario' : undefined} title="Calendario">
+  {
+    !configured ? (
+      <main class="mx-auto max-w-md px-5 py-24 text-center">
+        <h1 class="font-display text-2xl">Panel sin configurar</h1>
+        <p class="mt-3 text-stone-600">
+          Falta el secreto <code>ADMIN_PASSWORD</code> en Cloudflare.
+        </p>
+      </main>
+    ) : !calendar ? (
+      <main class="mx-auto max-w-sm px-5 py-24">
+        <img src="/logo.png" alt="" width="59" height="40" class="mx-auto h-10 w-auto" />
+        <h1 class="font-display mt-4 text-center text-2xl">Panel de {SITE.name}</h1>
+        <form method="post" class="mt-8 space-y-3">
+          <input type="hidden" name="action" value="login" />
+          <input
+            type="password"
+            name="password"
+            required
+            autofocus
+            autocomplete="current-password"
+            aria-label="Contraseña"
+            placeholder="Contraseña"
+            class="w-full rounded-lg border border-stone-300 bg-white px-4 py-3"
+          />
+          <button class="w-full rounded-lg bg-stone-900 px-4 py-3 font-semibold text-white">Entrar</button>
+          {error && <p role="alert" class="text-sm text-red-700">{error}</p>}
+        </form>
+      </main>
+    ) : (
+      <AdminCalendar client:load initial={calendar} />
+    )
+  }
 </AdminLayout>

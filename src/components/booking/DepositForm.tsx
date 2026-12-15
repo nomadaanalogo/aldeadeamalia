@@ -41,6 +41,7 @@ export default function DepositForm({ slug, checkIn, checkOut, guests, total, ar
           code,
           name: data.get('name'),
           phone: data.get('phone'),
+          email: data.get('email'),
           document: data.get('document'),
           accepted: data.get('accepted') === 'on',
         }),
@@ -70,7 +71,7 @@ export default function DepositForm({ slug, checkIn, checkOut, guests, total, ar
         </div>
       </dl>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         <label className="text-sm font-medium text-stone-700">
           Nombre y apellido
           <input name="name" required minLength={3} maxLength={80} autoComplete="name" className={inputClass} />
@@ -87,6 +88,10 @@ export default function DepositForm({ slug, checkIn, checkOut, guests, total, ar
             placeholder="Con código de área"
             className={inputClass}
           />
+        </label>
+        <label className="text-sm font-medium text-stone-700">
+          Correo electrónico
+          <input name="email" type="email" required maxLength={120} autoComplete="email" className={inputClass} />
         </label>
         <label className="text-sm font-medium text-stone-700">
           DNI o pasaporte

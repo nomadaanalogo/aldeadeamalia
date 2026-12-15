@@ -55,7 +55,7 @@ function getView() {
   if (r.status === 'paid') {
     return {
       title: '¡Reserva confirmada!',
-      text: `Gracias, ${r.name.split(' ')[0]}. Recibimos tu seña y las fechas ya son tuyas. Escribinos para coordinar la llegada.`,
+      text: `Gracias, ${r.name.split(' ')[0]}. Recibimos tu seña y las fechas ya son tuyas.${r.emailed_at ? ' También te mandamos la confirmación por correo.' : ''} Escribinos para coordinar la llegada.`,
       message: [...(isTest(r) ? ['🧪 PRUEBA, sin pago'] : []), `${hello} Ya pagué la seña de mi reserva 🙌`, ...stay, `💰 Seña pagada: ${formatArs(r.deposit_ars)}`],
       button: 'Seguir por WhatsApp',
     };

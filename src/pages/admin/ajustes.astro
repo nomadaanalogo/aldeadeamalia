@@ -1,0 +1,265 @@
+---
+import AdminLayout from '../../components/admin/AdminLayout.astro';
+import { SOURCES } from '../../components/admin/sources';
+import { SITE } from '../../config/properties';
+import { isAdmin } from '../../lib/admin-auth';
+import { CHANNELS, feedKey, getIcalFeeds } from '../../lib/availability';
+import { setSetting } from '../../lib/db';
+import { emailConfigured, getOwnerEmail, isEmail, OWNER_EMAIL_KEY, sendTestEmail } from '../../lib/email';
+import { PAYMENTS_KEY, paymentsConfigured, paymentsEnabled, paymentSecrets } from '../../lib/mercadopago';
+import { getProperties } from '../../lib/properties-repo';
+
+// Lo que se configura una vez: cobros, correos y calendarios de Booking y Airbnb.
+export const prerender = false;
+
+if (!(await isAdmin(Astro.cookies))) return Astro.redirect('/admin');
+
+const properties = await getProperties({ includeHidden: true });
+let error: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+  if (action === 'enable' && paymentsConfigured()) {
+    await setSetting(PAYMENTS_KEY, '1');
+    return Astro.redirect('/admin/ajustes?ok=enable');
+  } else if (action === 'disable') {
+    await setSetting(PAYMENTS_KEY, '0');
+    return Astro.redirect('/admin/ajustes?ok=disable');
+  } else if (action === 'email' || action === 'email-test') {
+    const email = String(form.get('email') ?? '').trim().toLowerCase();
+    if (email && !isEmail(email)) error = 'Revisá el correo: no parece válido.';
+    else if (action === 'email-test' && !email) error = 'Escribí tu correo para mandarte la prueba.';
+    else {
+      await setSetting(OWNER_EMAIL_KEY, email);
+      const problem = action === 'email-test' ? await sendTestEmail(email) : null;
+      if (!problem) return Astro.redirect(`/admin/ajustes?ok=${action}`);
+      error = `No salió el correo. ${problem}`;
+    }
+  } else if (action === 'feeds') {
+    // Links iCal de Booking/Airbnb por casa (vacío = canal desactivado).
+    const feeds = properties.flatMap((p) =>
+      CHANNELS.map((channel) => ({
+        key: feedKey(p.slug, channel),
+        label: `El link de ${SOURCES[channel].label} de ${p.name}`,
+        url: String(form.get(feedKey(p.slug, channel)) ?? '').trim(),
+      })),
+    );
+    const wrong = feeds.find((f) => f.url && !f.url.startsWith('https://'));
+    if (wrong) error = `${wrong.label} tiene que empezar con https://`;
+    else {
+      for (const f of feeds) await setSetting(f.key, f.url);
+      return Astro.redirect('/admin/ajustes?ok=feeds');
+    }
+  }
+}
+
+const MESSAGES: Record<string, string> = {
+  enable: 'Cobros prendidos: la web ya recibe reservas con seña.',
+  disable: 'Cobros apagados: la web vuelve a reservar por WhatsApp.',
+  email: 'Correo guardado.',
+  'email-test': 'Te mandamos un correo de prueba. Si no lo ves, mirá en spam.',
+  feeds: 'Calendarios guardados.',
+};
+const ok = Astro.url.searchParams.get('ok');
+const enabled = await paymentsEnabled();
+const has = paymentSecrets();
+const checks = [
+  { ok: has.token, label: 'Llave de Mercado Pago (MP_ACCESS_TOKEN)' },
+  { ok: has.webhook, label: 'Clave de los avisos de pago (MP_WEBHOOK_SECRET)' },
+];
+const mailReady = emailConfigured();
+const ownerEmail = await getOwnerEmail();
+const houses = await Promise.all(properties.map(async (property) => ({ property, feeds: await getIcalFeeds(property) })));
+const origin = Astro.url.origin;
+---
+
+<AdminLayout active="ajustes" title="Ajustes">
+  {ok && MESSAGES[ok] && !error && <p role="status" class="mb-6 rounded-lg bg-emerald-100 px-4 py-3 text-sm text-emerald-900">{MESSAGES[ok]}</p>}
+  {error && <p role="alert" class="mb-6 rounded-lg bg-red-100 px-4 py-3 text-sm text-red-900">{error}</p>}
+
+  <div class="max-w-4xl">
+  <section>
+    <h2 class="text-lg font-semibold">Cobros</h2>
+    <div class="mt-3 rounded-2xl bg-white p-5 ring-1 ring-stone-200">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="max-w-xl">
+          <p class="flex items-center gap-2 font-semibold">
+            Seña con Mercado Pago
+            <span class={`rounded-md px-2 py-0.5 text-xs font-medium ${enabled ? 'bg-emerald-100 text-emerald-900' : 'bg-stone-200 text-stone-700'}`}>{enabled ? 'Prendida' : 'Apagada'}</span>
+          </p>
+          <p class="mt-1 text-sm text-stone-600">
+            {
+              enabled
+                ? 'La gente reserva pagando la seña en la web.'
+                : 'La gente reserva por WhatsApp. Vos podés probar el pago en la web mientras tengas el panel abierto.'
+            }
+          </p>
+        </div>
+        <form method="post" data-confirm={enabled ? '¿Apagar los cobros?' : '¿Prender los cobros para todo el mundo?'}>
+          <button
+            name="action"
+            value={enabled ? 'disable' : 'enable'}
+            disabled={!enabled && !paymentsConfigured()}
+            class="rounded-lg bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-600"
+          >
+            {enabled ? 'Apagar cobros' : 'Prender cobros'}
+          </button>
+        </form>
+      </div>
+      <details class="mt-4 text-sm text-stone-600">
+        <summary class="cursor-pointer py-1 font-medium text-stone-800">Datos técnicos</summary>
+        <ul class="mt-2 space-y-1">
+          {checks.map((c) => <li class={c.ok ? 'text-emerald-800' : 'text-amber-800'}>{c.ok ? '✓' : 'Falta:'} {c.label}</li>)}
+        </ul>
+        <p class="mt-3">Dirección para los avisos de pago (webhook) en Mercado Pago:</p>
+        <code class="mt-1 block break-all rounded-lg bg-stone-100 px-3 py-2 text-xs text-stone-800">{SITE.url}/api/mercadopago</code>
+      </details>
+    </div>
+  </section>
+
+  <section class="mt-10">
+    <h2 class="text-lg font-semibold">Correos</h2>
+    <form method="post" class="mt-3 rounded-2xl bg-white p-5 ring-1 ring-stone-200">
+      <p class="flex items-center gap-2 font-semibold">
+        Confirmación de reserva
+        <span class={`rounded-md px-2 py-0.5 text-xs font-medium ${mailReady ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'}`}>{mailReady ? 'Conectada' : 'Sin conectar'}</span>
+      </p>
+      <p class="mt-1 max-w-xl text-sm text-stone-600">
+        {
+          mailReady
+            ? 'Cuando entra una seña, la persona recibe un correo con los datos de su reserva.'
+            : 'Falta la llave de Resend (RESEND_API_KEY). Hasta entonces no se mandan correos.'
+        }
+      </p>
+      <label class="mt-4 block max-w-xl text-sm font-medium">
+        Tu correo
+        <input type="email" name="email" value={ownerEmail} maxlength="120" autocomplete="email" class="mt-1 block w-full rounded-lg border border-stone-300 px-3 py-2.5 text-base font-normal sm:text-sm" />
+        <span class="mt-1 block font-normal text-stone-600">Te llega una copia de cada confirmación. Si alguien responde, también te llega a vos.</span>
+      </label>
+      <div class="mt-4 flex flex-wrap gap-2">
+        <button name="action" value="email" class="rounded-lg bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white">Guardar</button>
+        {mailReady && <button name="action" value="email-test" class="rounded-lg px-4 py-2.5 text-sm ring-1 ring-inset ring-stone-300">Guardar y mandarme una prueba</button>}
+      </div>
+    </form>
+  </section>
+
+  <section class="mt-10">
+    <h2 class="text-lg font-semibold">Booking y Airbnb</h2>
+  <section class="mt-4 rounded-2xl bg-sky-50 p-6 text-sm leading-relaxed text-sky-950 ring-1 ring-sky-100">
+    <h3 class="font-semibold">¿Cómo funciona?</h3>
+    <p class="mt-2">
+      Booking, Airbnb y la web se pasan entre sí los días ocupados con un <strong>link de calendario (iCal)</strong>.
+      Hay que conectarlos <strong>en los dos sentidos</strong>, una sola vez:
+    </p>
+    <ol class="mt-3 list-decimal space-y-1 pl-5">
+      <li><strong>Paso 1:</strong> la web <em>trae</em> lo reservado en Booking y Airbnb.</li>
+      <li><strong>Paso 2:</strong> Booking y Airbnb <em>traen</em> lo que bloqueás o reservás acá.</li>
+    </ol>
+    <p class="mt-3 text-sky-800">
+      Las plataformas actualizan cada 1 a 3 horas, así que un cambio puede tardar un rato en verse del otro lado.
+    </p>
+  </section>
+
+  <section class="mt-6 rounded-2xl bg-white p-6 ring-1 ring-stone-200">
+    <p class="text-xs font-semibold uppercase tracking-wide text-stone-600">Paso 1</p>
+    <h3 class="mt-1 text-lg font-semibold">Traer reservas de Booking y Airbnb a la web</h3>
+    <div class="mt-3 grid gap-3 text-sm text-stone-600 sm:grid-cols-2">
+      <p class="rounded-2xl bg-stone-50 p-4">
+        <strong class="text-stone-800">Booking:</strong> Extranet → Tarifas y disponibilidad → Sincronizar calendarios →
+        <em>Exportar calendario</em> → copiar el link.
+      </p>
+      <p class="rounded-2xl bg-stone-50 p-4">
+        <strong class="text-stone-800">Airbnb:</strong> Calendario del anuncio → Disponibilidad → Conectar calendarios →
+        <em>Exportar calendario</em> → copiar el link.
+      </p>
+    </div>
+    <p class="mt-3 text-sm text-stone-500">Pegá cada link en su casa y guardá. Si dejás uno vacío, ese calendario se desconecta.</p>
+
+    <form method="post" class="mt-5 space-y-5">
+      <input type="hidden" name="action" value="feeds" />
+      {houses.map(({ property, feeds }) => (
+        <fieldset class="grid gap-3 rounded-2xl p-4 ring-1 ring-stone-200 sm:grid-cols-2">
+          <legend class="px-1 text-sm font-semibold">{property.name}</legend>
+          {CHANNELS.map((channel) => (
+            <label class="text-xs font-medium uppercase tracking-wide text-stone-500">
+              <span class="flex items-center gap-2">
+                <span class={`h-2.5 w-2.5 rounded ${SOURCES[channel].bar}`} />
+                Link de {SOURCES[channel].label}
+                {feeds[channel] ? (
+                  <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] normal-case text-emerald-700">Conectado</span>
+                ) : (
+                  <span class="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] normal-case text-stone-500">Sin conectar</span>
+                )}
+              </span>
+              <input
+                type="url"
+                name={feedKey(property.slug, channel)}
+                value={feeds[channel] ?? ''}
+                placeholder={`Pegá acá el link que exporta ${SOURCES[channel].label}`}
+                class="mt-1 block w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm normal-case"
+              />
+            </label>
+          ))}
+        </fieldset>
+      ))}
+      <button class="rounded-xl bg-stone-900 px-5 py-2.5 text-sm font-semibold text-white">Guardar</button>
+    </form>
+  </section>
+
+  <section class="mt-6 rounded-2xl bg-white p-6 ring-1 ring-stone-200">
+    <p class="text-xs font-semibold uppercase tracking-wide text-stone-600">Paso 2</p>
+    <h3 class="mt-1 text-lg font-semibold">Mandar lo de la web a Booking y Airbnb</h3>
+    <p class="mt-2 text-sm text-stone-600">
+      Copiá cada link y pegalo en la plataforma, en la casa correspondiente, en <em>Importar calendario</em>.
+      Cada plataforma tiene su propio link para que no le vuelvan sus mismas reservas.
+    </p>
+
+    <div class="mt-5 grid gap-4 md:grid-cols-2">
+      {CHANNELS.map((channel) => (
+        <div class="min-w-0 rounded-2xl p-4 ring-1 ring-stone-200">
+          <p class="flex items-center gap-2 font-semibold">
+            <span class={`h-3 w-3 rounded ${SOURCES[channel].bar}`} />
+            Pegar en {SOURCES[channel].label}
+          </p>
+          <p class="mt-1 text-xs text-stone-500">
+            {channel === 'booking'
+              ? 'Extranet → Sincronizar calendarios → Importar calendario'
+              : 'Calendario → Disponibilidad → Conectar calendarios → Importar calendario'}
+          </p>
+          {houses.map(({ property }) => property).map((p) => (
+            <div class="mt-4">
+              <p class="text-sm font-medium">{p.name}</p>
+              <div class="mt-1 flex gap-2">
+                <code class="min-w-0 flex-1 truncate rounded-lg bg-stone-100 px-3 py-2 text-xs">
+                  {`${origin}/ical/${p.slug}.ics?para=${channel}`}
+                </code>
+                <button
+                  type="button"
+                  data-copy={`${origin}/ical/${p.slug}.ics?para=${channel}`}
+                  class="shrink-0 rounded-lg bg-stone-900 px-3 py-2 text-xs font-semibold text-white"
+                >
+                  Copiar
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  </section>
+  </section>
+  </div>
+
+  <script>
+    // Botones "Copiar" de los links de calendario.
+    document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(button.dataset.copy ?? '');
+        const label = button.textContent;
+        button.textContent = '¡Copiado!';
+        setTimeout(() => (button.textContent = label), 1500);
+      });
+    });
+  </script>
+</AdminLayout>

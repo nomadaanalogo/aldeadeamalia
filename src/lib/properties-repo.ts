@@ -1,5 +1,5 @@
 import { SEED_PROPERTIES, WHATSAPP_NUMBER } from '../config/properties';
-import { addDaysISO, todayISO } from './date';
+import { addDaysISO, todayISO, weekdayOf } from './date';
 import { database, type D1Database, type D1PreparedStatement } from './db';
 import type { Property, PropertyAmenity, SeasonRate } from './types';
 
@@ -312,13 +312,25 @@ export type RateMode = 'set' | 'add' | 'subtract' | 'clear';
 /**
  * Cambia el precio por noche de varias casas en un rango (desde y hasta incluidos).
  * set: fija el precio · add/subtract: suma o resta a las noches que ya tienen precio · clear: las deja sin precio.
+ * weekdays: solo esos días de la semana (0 = domingo … 6 = sábado).
  */
-export async function bulkUpdateRates(slugs: string[], from: string, to: string, mode: RateMode, value: number): Promise<number> {
+export async function bulkUpdateRates(
+  slugs: string[],
+  from: string,
+  to: string,
+  mode: RateMode,
+  value: number,
+  weekdays: number[] = [0, 1, 2, 3, 4, 5, 6],
+): Promise<void> {
   const db = await ready();
+  const days = weekdays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6);
+  if (days.length === 0) return;
+  const where = `property = ? AND date BETWEEN ? AND ? AND CAST(strftime('%w', date) AS INTEGER) IN (${days.join(',')})`;
   const statements: D1PreparedStatement[] = [];
   for (const slug of slugs) {
     if (mode === 'set') {
       for (let d = from; d <= to; d = addDaysISO(d, 1)) {
+        if (!days.includes(weekdayOf(d))) continue;
         statements.push(
           db
             .prepare('INSERT INTO rates (property, date, price) VALUES (?, ?, ?) ON CONFLICT(property, date) DO UPDATE SET price = excluded.price')
@@ -326,16 +338,15 @@ export async function bulkUpdateRates(slugs: string[], from: string, to: string,
         );
       }
     } else if (mode === 'clear') {
-      statements.push(db.prepare('DELETE FROM rates WHERE property = ? AND date BETWEEN ? AND ?').bind(slug, from, to));
+      statements.push(db.prepare(`DELETE FROM rates WHERE ${where}`).bind(slug, from, to));
     } else {
       const delta = mode === 'add' ? value : -value;
       statements.push(
-        db.prepare('UPDATE rates SET price = MAX(0, price + ?) WHERE property = ? AND date BETWEEN ? AND ?').bind(delta, slug, from, to),
+        db.prepare(`UPDATE rates SET price = MAX(1, price + ?) WHERE ${where}`).bind(delta, slug, from, to),
       );
     }
   }
   await runBatched(db, statements);
-  return statements.length;
 }
 
 export async function setPropertyActive(slug: string, active: boolean): Promise<void> {

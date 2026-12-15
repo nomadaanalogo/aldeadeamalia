@@ -41,12 +41,11 @@ const MESSAGES: Record<string, string> = {
 ---
 
 <AdminLayout active="casas" title="Casas">
-  {ok && MESSAGES[ok] && <p class="mt-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{MESSAGES[ok]}</p>}
-  {error && <p class="mt-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+  {ok && MESSAGES[ok] && <p class="mb-6 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{MESSAGES[ok]}</p>}
+  {error && <p class="mb-6 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
-  <section class="mt-8">
-    <h1 class="font-display text-2xl">Casas</h1>
-    <p class="mt-1 text-sm text-stone-500">
+  <section>
+    <p class="text-sm text-stone-600">
       El orden de esta lista es el orden en la web. Tocá <strong>Editar</strong> para cambiar textos, servicios y fotos.
     </p>
 
@@ -67,10 +66,10 @@ const MESSAGES: Record<string, string> = {
                 {p.active ? (
                   <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Visible</span>
                 ) : (
-                  <span class="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-500">Oculta</span>
+                  <span class="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600">Oculta</span>
                 )}
               </p>
-              <p class="text-sm text-stone-500">
+              <p class="text-sm text-stone-600">
                 {p.capacity.guests} huéspedes · {p.photos.length} fotos ·{' '}
                 {p.pricing.seasons.length > 0 ? 'con precios' : <span class="text-amber-700">sin precios cargados</span>}
               </p>
@@ -96,9 +95,9 @@ const MESSAGES: Record<string, string> = {
     </ul>
   </section>
 
-  <section class="mt-8 rounded-3xl bg-white p-6 ring-1 ring-stone-200">
+  <section class="mt-8 rounded-2xl bg-white p-6 ring-1 ring-stone-200">
     <h2 class="font-semibold">Agregar una casa</h2>
-    <p class="mt-1 text-sm text-stone-500">
+    <p class="mt-1 text-sm text-stone-600">
       Se crea oculta. Cargale fotos, servicios y precios, y después tocá <strong>Mostrar en la web</strong>.
     </p>
     <form method="post" class="mt-4 flex flex-col gap-3 sm:flex-row">
@@ -114,12 +113,4 @@ const MESSAGES: Record<string, string> = {
       <button class="rounded-xl bg-stone-900 px-5 py-2.5 text-sm font-semibold text-white">Crear casa</button>
     </form>
   </section>
-
-  <script>
-    document.querySelectorAll<HTMLFormElement>('form[data-confirm]').forEach((form) => {
-      form.addEventListener('submit', (event) => {
-        if (!confirm(form.dataset.confirm)) event.preventDefault();
-      });
-    });
-  </script>
 </AdminLayout>

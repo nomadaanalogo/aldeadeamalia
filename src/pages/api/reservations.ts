@@ -4,6 +4,7 @@ import { quoteArs } from '../../config/booking-policy';
 import { isAdmin } from '../../lib/admin-auth';
 import { getPropertyAvailability, mergedBusy } from '../../lib/availability';
 import { diffNights, rangeHasConflict } from '../../lib/date';
+import { isEmail, sendConfirmation } from '../../lib/email';
 import { getUsdToArs } from '../../lib/exchange-rate';
 import { createCheckout, paymentsConfigured, paymentsEnabled } from '../../lib/mercadopago';
 import { getStayRates } from '../../lib/pricing';
@@ -41,6 +42,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   const name = text('name');
   const phone = normalizePhone(text('phone'));
   const document = text('document').replace(/[.\s-]/g, '').toUpperCase();
+  const email = text('email').toLowerCase();
   const start = text('checkIn');
   const end = text('checkOut');
   const guests = Number(body.guests);
@@ -49,6 +51,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   if (code && (code !== testCode() || !(await isAdmin(cookies)))) return fail('Ese código no es válido.', 400);
   if (name.length < 3 || name.length > 80) return fail('Escribí tu nombre y apellido.', 400);
   if (!/^\d{10,15}$/.test(phone)) return fail('Revisá el número de WhatsApp, con código de área.', 400);
+  if (!isEmail(email)) return fail('Revisá el correo electrónico.', 400);
   if (!/^[A-Z0-9]{6,20}$/.test(document)) return fail('Revisá el DNI o pasaporte.', 400);
   if (body.accepted !== true) return fail('Tenés que aceptar las condiciones.', 400);
   if (!isDate(start) || !isDate(end) || end <= start || start < todayArgentina()) return fail('Elegí las fechas de nuevo.', 400);
@@ -86,7 +89,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 
   const held = await holdDates(
     {
-      property: property.slug, property_name: property.name, start, end, guests, name, phone, document,
+      property: property.slug, property_name: property.name, start, end, guests, name, phone, email, document,
       total, currency, total_ars: totalArs, deposit_ars: depositArs,
     },
     request.headers.get('cf-connecting-ip') ?? 'local',
@@ -95,7 +98,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   if (held === 'too_many') return fail('Hay demasiadas reservas sin terminar. Probá en media hora.', 429);
 
   if (code) {
-    await confirmTest(held);
+    if (await confirmTest(held)) await sendConfirmation(held);
     return json({ url: `/reserva/${held.id}` }, 200);
   }
 

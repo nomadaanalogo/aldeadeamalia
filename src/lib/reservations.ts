@@ -32,6 +32,10 @@ export interface Reservation {
   alert: string;
   refund_due: number;
   refunded_at: string | null;
+  /** Correo de la persona. Vacío en las reservas anteriores a pedirlo. */
+  email: string;
+  /** Cuándo se mandó el correo de confirmación. */
+  emailed_at: string | null;
   created_at: string;
 }
 
@@ -62,7 +66,7 @@ export function refundApplies(checkIn: string): boolean {
 
 export type NewReservation = Pick<
   Reservation,
-  | 'property' | 'property_name' | 'start' | 'end' | 'guests' | 'name' | 'phone' | 'document'
+  | 'property' | 'property_name' | 'start' | 'end' | 'guests' | 'name' | 'phone' | 'email' | 'document'
   | 'total' | 'currency' | 'total_ars' | 'deposit_ars'
 >;
 
@@ -89,11 +93,11 @@ export async function holdDates(r: NewReservation, ip: string): Promise<Reservat
   const id = crypto.randomUUID();
   const result = await db
     .prepare(
-      `INSERT INTO reservations (id, property, property_name, start, end, guests, name, phone, document, total, currency, total_ars, deposit_ars, status, expires_at, ip)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ? WHERE NOT (${OVERLAP})`,
+      `INSERT INTO reservations (id, property, property_name, start, end, guests, name, phone, email, document, total, currency, total_ars, deposit_ars, status, expires_at, ip)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ? WHERE NOT (${OVERLAP})`,
     )
     .bind(
-      id, r.property, r.property_name, r.start, r.end, r.guests, r.name, r.phone, r.document,
+      id, r.property, r.property_name, r.start, r.end, r.guests, r.name, r.phone, r.email, r.document,
       r.total, r.currency, r.total_ars, r.deposit_ars, now + HOLD_MINUTES * 60_000, ip,
       ...overlapParams({ id, ...r }),
     )
@@ -157,6 +161,18 @@ export async function confirmPaid(r: Reservation, paymentId: string): Promise<bo
       .run();
   }
   return false;
+}
+
+/** La seña hay que devolverla y todavía no se marcó como devuelta. */
+export const needsRefund = (r: Reservation) => Boolean(r.refund_due && !r.refunded_at);
+
+/** Pide que la dueña haga algo: fechas pisadas, una devolución pendiente o un aviso sin resolver. */
+export const needsAttention = (r: Reservation) =>
+  r.status === 'conflict' || needsRefund(r) || (Boolean(r.alert) && r.status !== 'cancelled');
+
+export async function markEmailed(id: string): Promise<void> {
+  const db = await database();
+  await db.prepare('UPDATE reservations SET emailed_at = ? WHERE id = ?').bind(new Date().toISOString(), id).run();
 }
 
 export async function setAlert(id: string, alert: string): Promise<void> {
