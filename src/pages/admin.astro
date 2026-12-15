@@ -16,6 +16,18 @@ const PROPERTIES = await getProperties({ includeHidden: true });
 const configured = isAdminConfigured();
 let error: string | null = null;
 
+// El calendario muestra de a 6 meses; ?mes=6 arranca dentro de 6 meses.
+const MONTHS_SHOWN = 6;
+const MAX_OFFSET = 24;
+const askedOffset = Math.floor(Number(Astro.url.searchParams.get('mes')) / MONTHS_SHOWN) * MONTHS_SHOWN;
+const offset = askedOffset > 0 && MAX_OFFSET > askedOffset ? askedOffset : 0;
+const monthsHref = (from: number, done = '') => {
+  const params = new URLSearchParams();
+  if (from > 0) params.set('mes', String(from));
+  if (done) params.set('ok', done);
+  return params.size > 0 ? `/admin?${params}` : '/admin';
+};
+
 if (Astro.request.method === 'POST' && configured) {
   const form = await Astro.request.formData();
   const action = String(form.get('action') ?? '');
@@ -44,7 +56,7 @@ if (Astro.request.method === 'POST' && configured) {
       else if (end <= start) error = 'La salida tiene que ser después del ingreso.';
       else {
         await addBlock({ property, start, end, source: 'manual', note });
-        return Astro.redirect('/admin?ok=add');
+        return Astro.redirect(`${monthsHref(offset, 'add')}#${property}`);
       }
     } else if (action === 'feeds') {
       // Links iCal de Booking/Airbnb por casa (vacío = canal desactivado).
@@ -67,7 +79,7 @@ if (Astro.request.method === 'POST' && configured) {
     } else if (action === 'delete') {
       const id = Number(form.get('id'));
       if (Number.isInteger(id)) await deleteBlock(id);
-      return Astro.redirect('/admin?ok=delete');
+      return Astro.redirect(`${monthsHref(offset, 'delete')}${PROPERTIES.some((p) => p.slug === form.get('property')) ? `#${form.get('property')}` : ''}`);
     }
   }
 }
@@ -83,11 +95,10 @@ const SOURCE_STYLE: Record<BusySource, { label: string; cell: string; dot: strin
   manual: { label: 'Bloqueo / reserva directa', cell: 'bg-amber-400 text-stone-900', dot: 'bg-amber-400' },
 };
 
-const MONTHS_SHOWN = 6;
 const today = todayISO();
 const now = new Date();
 const months = Array.from({ length: MONTHS_SHOWN }, (_, i) => {
-  const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+  const d = new Date(now.getFullYear(), now.getMonth() + offset + i, 1);
   return { year: d.getFullYear(), month: d.getMonth() };
 });
 
@@ -101,7 +112,8 @@ const houses = authed
           .filter((r) => r.id !== undefined && r.end >= today)
           .sort((a, b) => a.start.localeCompare(b.start));
         const feeds = await getIcalFeeds(property);
-        return { property, failed, sourceOf, own, feeds };
+        const busy = ranges.map(({ start, end }) => ({ start, end }));
+        return { property, failed, sourceOf, own, feeds, busy };
       }),
     )
   : [];
@@ -145,32 +157,15 @@ const origin = Astro.url.origin;
           {tab === 'calendario' && (
             <>
           <section class="mt-8 rounded-3xl bg-white p-6 ring-1 ring-stone-200">
-            <h2 class="font-semibold">Bloquear fechas o cargar una reserva directa</h2>
-            <form method="post" class="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_1fr_2fr_auto] sm:items-end">
-              <input type="hidden" name="action" value="add" />
-              <label class="text-xs font-medium uppercase tracking-wide text-stone-500">
-                Casa
-                <select name="property" required class="mt-1 block w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm normal-case">
-                  {PROPERTIES.map((p) => <option value={p.slug}>{p.name}</option>)}
-                </select>
-              </label>
-              <label class="text-xs font-medium uppercase tracking-wide text-stone-500">
-                Ingreso
-                <input type="date" name="start" required min={today} class="mt-1 block w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm" />
-              </label>
-              <label class="text-xs font-medium uppercase tracking-wide text-stone-500">
-                Salida
-                <input type="date" name="end" required min={today} class="mt-1 block w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm" />
-              </label>
-              <label class="text-xs font-medium uppercase tracking-wide text-stone-500">
-                Nota (opcional)
-                <input type="text" name="note" maxlength="200" placeholder="Ej: Familia Pérez, seña pagada" class="mt-1 block w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm normal-case" />
-              </label>
-              <button class="rounded-xl bg-stone-900 px-5 py-2.5 text-sm font-semibold text-white">Bloquear</button>
-            </form>
-            <p class="mt-3 text-xs text-stone-500">
-              La salida no se cuenta como noche ocupada (igual que en Booking y Airbnb).
+            <h1 class="font-display text-2xl">Calendario</h1>
+            <p class="mt-1 text-sm text-stone-600">
+              Para cargar una reserva o bloquear fechas, tocá el día de <strong>ingreso</strong> y después el de <strong>salida</strong>.
+              Para borrar algo que cargaste vos, tocalo en el calendario.
             </p>
+            <nav class="mt-4 flex items-center gap-2 text-sm" aria-label="Meses">
+              {offset > 0 && <a href={monthsHref(offset - MONTHS_SHOWN)} class="rounded-lg px-3 py-1.5 ring-1 ring-stone-300">← Meses anteriores</a>}
+              {offset + MONTHS_SHOWN < MAX_OFFSET && <a href={monthsHref(offset + MONTHS_SHOWN)} class="rounded-lg px-3 py-1.5 ring-1 ring-stone-300">Meses siguientes →</a>}
+            </nav>
           </section>
 
           <div class="mt-6 flex flex-wrap gap-4 text-sm text-stone-600">
@@ -182,8 +177,8 @@ const origin = Astro.url.origin;
             ))}
           </div>
 
-          {houses.map(({ property, failed, sourceOf, own }) => (
-            <section class="mt-10">
+          {houses.map(({ property, failed, sourceOf, own, busy }) => (
+            <section id={property.slug} class="mt-10 scroll-mt-6" data-house={property.slug} data-name={property.name} data-busy={JSON.stringify(busy)}>
               <h2 class="font-display text-2xl">{property.name}</h2>
               {failed.length > 0 && (
                 <p class="mt-2 text-sm text-amber-700">
@@ -211,10 +206,24 @@ const origin = Astro.url.origin;
                         const title = range
                           ? `${SOURCE_STYLE[range.source].label}${range.note ? ` — ${range.note}` : ''}`
                           : 'Libre';
+                        if (past) {
+                          return <span class={`rounded-md py-2 opacity-50 ${cls}`} title={title}>{day.dayOfMonth}</span>;
+                        }
+                        // Los días ocupados también se pueden tocar: pueden ser la salida de otra reserva.
+                        const ownBlock = range && range.id !== undefined ? range : undefined;
                         return (
-                          <span class={`rounded-md py-1.5 ${cls} ${past ? 'opacity-50' : ''}`} title={title}>
+                          <button
+                            type="button"
+                            data-day={day.iso}
+                            data-taken={range ? '' : undefined}
+                            data-block={ownBlock?.id}
+                            data-block-label={ownBlock && `${formatDisplayDate(ownBlock.start)} → ${formatDisplayDate(ownBlock.end)}${ownBlock.note ? ` · ${ownBlock.note}` : ''}`}
+                            aria-label={`${formatDisplayDate(day.iso)}: ${title}`}
+                            title={title}
+                            class={`day cursor-pointer rounded-md py-2 ${cls}`}
+                          >
                             {day.dayOfMonth}
-                          </span>
+                          </button>
                         );
                       })}
                     </div>
@@ -236,6 +245,7 @@ const origin = Astro.url.origin;
                       </span>
                       <form method="post" onsubmit="return confirm('¿Borrar este bloqueo?')">
                         <input type="hidden" name="action" value="delete" />
+                        <input type="hidden" name="property" value={property.slug} />
                         <input type="hidden" name="id" value={b.id} />
                         <button class="text-red-600 underline">Borrar</button>
                       </form>
@@ -245,6 +255,38 @@ const origin = Astro.url.origin;
               )}
             </section>
           ))}
+
+          <div id="day-bar" hidden class="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white px-5 py-4 shadow-[0_-8px_30px_rgba(0,0,0,0.12)]">
+            <div class="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center">
+              <div class="min-w-0 flex-1" aria-live="polite">
+                <p id="bar-house" class="text-sm font-semibold"></p>
+                <p id="bar-text" class="text-sm text-stone-600"></p>
+              </div>
+              <form id="bar-add" method="post" hidden class="flex flex-1 gap-2">
+                <input type="hidden" name="action" value="add" />
+                <input type="hidden" name="property" />
+                <input type="hidden" name="start" />
+                <input type="hidden" name="end" />
+                <input
+                  type="text"
+                  name="note"
+                  maxlength="200"
+                  aria-label="Nota"
+                  placeholder="Nombre o nota (opcional)"
+                  class="min-w-0 flex-1 rounded-xl border border-stone-300 px-3 py-2.5 text-base sm:text-sm"
+                />
+                <button class="rounded-xl bg-stone-900 px-5 py-2.5 text-sm font-semibold text-white">Guardar</button>
+              </form>
+              <form id="bar-delete" method="post" hidden>
+                <input type="hidden" name="action" value="delete" />
+                <input type="hidden" name="property" />
+                <input type="hidden" name="id" />
+                <button class="w-full rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white">Borrar y liberar fechas</button>
+              </form>
+              <button id="bar-close" type="button" class="rounded-xl px-4 py-2.5 text-sm text-stone-600 ring-1 ring-stone-300">Cerrar</button>
+            </div>
+          </div>
+          <div class="h-40"></div>
             </>
           )}
 
@@ -357,7 +399,19 @@ const origin = Astro.url.origin;
         </>
       )
     }
+    <style>
+      .day.picked {
+        background: var(--color-stone-900);
+        color: white;
+      }
+      .day.between {
+        background: var(--color-stone-300);
+        color: var(--color-stone-900);
+      }
+    </style>
     <script>
+      import '../components/admin/pick-days';
+
       // Botones "Copiar" de la pestaña Conexiones.
       document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((button) => {
         button.addEventListener('click', async () => {

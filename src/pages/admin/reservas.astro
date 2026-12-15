@@ -4,8 +4,9 @@ import { formatArs, REFUND_DAYS } from '../../config/booking-policy';
 import { SITE } from '../../config/properties';
 import { isAdmin } from '../../lib/admin-auth';
 import { diffNights, formatDisplayDate } from '../../lib/date';
-import { setSetting } from '../../lib/db';
+import { deleteBlock, listBlocks, setSetting } from '../../lib/db';
 import { PAYMENTS_KEY, paymentsConfigured, paymentsEnabled, paymentSecrets } from '../../lib/mercadopago';
+import { getProperties } from '../../lib/properties-repo';
 import {
   cancelReservation,
   deleteReservation,
@@ -30,6 +31,7 @@ const MESSAGES: Record<string, string> = {
   refunded: 'Seña marcada como devuelta.',
   resolved: 'Aviso resuelto.',
   delete: 'Reserva borrada.',
+  unblock: 'Reserva borrada. Las fechas quedaron libres.',
 };
 
 if (Astro.request.method === 'POST') {
@@ -42,6 +44,7 @@ if (Astro.request.method === 'POST') {
   else if (action === 'refunded') await markRefunded(id);
   else if (action === 'resolved') await setAlert(id, '');
   else if (action === 'delete') await deleteReservation(id);
+  else if (action === 'unblock') await deleteBlock(Number(id));
   else return Astro.redirect('/admin/reservas');
   return Astro.redirect(`/admin/reservas?ok=${action}`);
 }
@@ -74,6 +77,10 @@ const groups: { title: string; items: Reservation[]; empty?: string }[] = [
     items: rest.filter((r) => r.status === 'cancelled' || (r.status === 'paid' && today > r.end)).reverse(),
   },
 ].filter((g) => g.items.length > 0 || 'empty' in g);
+
+// Lo cargado a mano en el calendario (reservas directas y bloqueos).
+const houseName = new Map((await getProperties({ includeHidden: true })).map((p) => [p.slug, p.name]));
+const manual = (await listBlocks()).filter((b) => b.end >= today);
 
 const BADGE = {
   paid: { label: 'Seña pagada', cls: 'bg-emerald-50 text-emerald-700' },
@@ -164,6 +171,35 @@ function cancelWarning(r: Reservation): string {
       </section>
     ))
   }
+
+  <section class="mt-8">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 class="font-semibold">Cargadas a mano</h2>
+      <a href="/admin" class="rounded-lg px-3 py-1.5 text-sm ring-1 ring-stone-300">+ Cargar en el calendario</a>
+    </div>
+    {manual.length === 0 && <p class="mt-2 text-sm text-stone-500">No hay ninguna.</p>}
+    <ul class="mt-3 space-y-3">
+      {
+        manual.map((b) => (
+          <li class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 ring-1 ring-stone-200">
+            <div class="min-w-0">
+              <p class="flex flex-wrap items-center gap-2 font-semibold">
+                {b.note || 'Sin nombre'}
+                <span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Cargada a mano</span>
+              </p>
+              <p class="mt-1 text-sm">
+                {houseName.get(b.property) ?? b.property} · {formatDisplayDate(b.start)} → {formatDisplayDate(b.end)} · {diffNights(b.start, b.end)} noche{diffNights(b.start, b.end) === 1 ? '' : 's'}
+              </p>
+            </div>
+            <form method="post" data-confirm="¿Borrar y liberar estas fechas?">
+              <input type="hidden" name="id" value={b.id} />
+              <button name="action" value="unblock" class="rounded-lg px-3 py-1.5 text-sm text-red-600 ring-1 ring-red-200">Borrar</button>
+            </form>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
 
   <section class="mt-10 rounded-3xl bg-white p-6 ring-1 ring-stone-200">
     <div class="flex flex-wrap items-center justify-between gap-4">
