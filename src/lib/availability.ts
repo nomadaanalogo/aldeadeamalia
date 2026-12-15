@@ -1,4 +1,5 @@
 import { getSettings, listBlocks } from './db';
+import { listActiveReservations } from './reservations';
 import { mergeOverlapping, parseBusyRanges } from './ical';
 import type { BusySource, DateRange, ExternalChannel, Property } from './types';
 
@@ -10,6 +11,8 @@ export interface SourcedRange extends DateRange {
   /** Solo para reservas/bloqueos propios (para poder borrarlos desde /admin). */
   id?: number;
   note?: string;
+  /** Fechas guardadas mientras alguien paga: todavía no es una reserva. */
+  pending?: boolean;
 }
 
 export interface PropertyAvailability {
@@ -18,14 +21,14 @@ export interface PropertyAvailability {
   failed: (ExternalChannel | 'db')[];
 }
 
-async function fetchChannel(url: string): Promise<DateRange[]> {
+async function fetchChannel(url: string, fresh: boolean): Promise<DateRange[]> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
     const response = await fetch(url, {
       signal: controller.signal,
       headers: { Accept: 'text/calendar' },
-      cf: { cacheTtl: ICAL_CACHE_TTL_SECONDS, cacheEverything: true },
+      ...(!fresh && { cf: { cacheTtl: ICAL_CACHE_TTL_SECONDS, cacheEverything: true } }),
     } as RequestInit);
     if (!response.ok) throw new Error(`iCal respondió ${response.status}`);
     return parseBusyRanges(await response.text());
@@ -53,16 +56,19 @@ export async function getIcalFeeds(property: Property): Promise<Partial<Record<E
   return feeds;
 }
 
-/** Todo lo ocupado de una casa, con su origen: Booking, Airbnb, reservas web y bloqueos manuales. */
-export async function getPropertyAvailability(property: Property): Promise<PropertyAvailability> {
+/**
+ * Todo lo ocupado de una casa, con su origen: Booking, Airbnb, reservas web y bloqueos manuales.
+ * fresh: lee Booking y Airbnb en el momento, sin caché (antes de cobrar).
+ */
+export async function getPropertyAvailability(property: Property, { fresh = false } = {}): Promise<PropertyAvailability> {
   const failed: PropertyAvailability['failed'] = [];
   const channels = Object.entries(await getIcalFeeds(property)) as [ExternalChannel, string][];
 
-  const [external, local] = await Promise.all([
+  const [external, local, reservations] = await Promise.all([
     Promise.all(
       channels.map(async ([channel, url]) => {
         try {
-          return (await fetchChannel(url)).map((r) => ({ ...r, source: channel }));
+          return (await fetchChannel(url, fresh)).map((r) => ({ ...r, source: channel }));
         } catch {
           failed.push(channel);
           return [];
@@ -73,11 +79,22 @@ export async function getPropertyAvailability(property: Property): Promise<Prope
       failed.push('db');
       return [];
     }),
+    listActiveReservations(property.slug).catch(() => {
+      failed.push('db');
+      return [];
+    }),
   ]);
 
   const ranges: SourcedRange[] = [
     ...external.flat(),
     ...local.map((b) => ({ start: b.start, end: b.end, source: b.source, id: b.id, note: b.note })),
+    ...reservations.map((r) => ({
+      start: r.start,
+      end: r.end,
+      source: 'web' as const,
+      note: r.status === 'pending' ? `${r.name} (pagando ahora)` : r.name,
+      pending: r.status === 'pending',
+    })),
   ];
   return { ranges, failed };
 }

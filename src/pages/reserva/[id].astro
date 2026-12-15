@@ -1,0 +1,160 @@
+---
+import { formatArs, POLICY_TEXT } from '../../config/booking-policy';
+import { WHATSAPP_NUMBER } from '../../config/properties';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { diffNights, formatDisplayDate } from '../../lib/date';
+import { processPayment } from '../../lib/mercadopago';
+import { getReservation } from '../../lib/reservations';
+
+// Adonde vuelve la persona después de pagar.
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+
+const id = Astro.params.id ?? '';
+let r = await getReservation(id);
+
+// Mercado Pago manda el número de pago al volver: se confirma ahí mismo, sin esperar el aviso.
+const paymentId = Astro.url.searchParams.get('payment_id') ?? '';
+if (r?.status === 'pending' && paymentId && paymentId !== 'null') {
+  try {
+    await processPayment(paymentId, id);
+    r = await getReservation(id);
+  } catch (error) {
+    console.error('No se pudo verificar el pago al volver', error);
+  }
+}
+if (!r) Astro.response.status = 404;
+
+const returned = Astro.url.searchParams.get('status') ?? '';
+const pending = r?.status === 'pending';
+// Mercado Pago dijo "aprobado" pero todavía no lo pudimos verificar.
+const waiting = pending && returned !== '' && returned !== 'rejected' && returned !== 'null';
+const canRetry = pending && !waiting && r!.expires_at > Date.now();
+
+const stay = r
+  ? [
+      `🏠 ${r.property_name}`,
+      `📅 Ingreso: ${formatDisplayDate(r.start)}`,
+      `📅 Salida: ${formatDisplayDate(r.end)}`,
+      `👥 ${r.guests} huésped${r.guests === 1 ? '' : 'es'}`,
+    ]
+  : [];
+const wa = (lines: string[]) => `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(lines.join('\n'))}`;
+
+function getView() {
+  if (!r) {
+    return {
+      title: 'No encontramos esa reserva',
+      text: 'Escribinos por WhatsApp y lo vemos.',
+      message: ['Hola! Tengo una consulta sobre mi reserva en La Aldea de Amalia.'],
+      button: 'Escribir por WhatsApp',
+    };
+  }
+  const hello = `Hola! Soy ${r.name}.`;
+  if (r.status === 'paid') {
+    return {
+      title: '¡Reserva confirmada!',
+      text: `Gracias, ${r.name.split(' ')[0]}. Recibimos tu seña y las fechas ya son tuyas. Escribinos para coordinar la llegada.`,
+      message: [`${hello} Ya pagué la seña de mi reserva 🙌`, ...stay, `💰 Seña pagada: ${formatArs(r.deposit_ars)}`],
+      button: 'Seguir por WhatsApp',
+    };
+  }
+  if (r.status === 'conflict') {
+    return {
+      title: 'Esas fechas se ocuparon',
+      text: 'Recibimos tu pago, pero las fechas ya no estaban libres. Escribinos y te devolvemos la seña o buscamos otra fecha.',
+      message: [`${hello} Pagué la seña, pero las fechas ya no estaban libres.`, ...stay],
+      button: 'Resolverlo por WhatsApp',
+    };
+  }
+  if (r.status === 'cancelled') {
+    return {
+      title: 'Reserva cancelada',
+      text: 'Si tenés alguna duda, escribinos.',
+      message: [`${hello} Tengo una consulta sobre mi reserva cancelada.`, ...stay],
+      button: 'Escribir por WhatsApp',
+    };
+  }
+  if (waiting) {
+    return {
+      title: 'Estamos confirmando tu pago',
+      text: 'Esta página se actualiza sola. No pagues de nuevo.',
+      message: [`${hello} Quiero saber si entró mi pago.`, ...stay],
+      button: 'Consultar por WhatsApp',
+    };
+  }
+  return {
+    title: canRetry ? 'La seña no se pagó' : 'Se venció el tiempo para pagar',
+    text: canRetry
+      ? 'Todavía te guardamos las fechas unos minutos. Podés intentar de nuevo.'
+      : 'Ya no te estamos guardando las fechas. Podés elegirlas otra vez en la web.',
+    message: [`${hello} Quise reservar y no pude pagar la seña.`, ...stay],
+    button: 'Pedir ayuda por WhatsApp',
+  };
+}
+const view = getView();
+const nights = r ? diffNights(r.start, r.end) : 0;
+---
+
+<BaseLayout title={view.title}>
+  <Fragment slot="head">
+    <meta name="robots" content="noindex, nofollow" />
+    {waiting && <meta http-equiv="refresh" content="6" />}
+  </Fragment>
+  <main class="mx-auto max-w-lg px-5 py-12 sm:py-20">
+    <a href="/" class="flex items-center justify-center gap-2.5">
+      <img src="/logo.png" alt="" width="47" height="32" class="h-8 w-auto" />
+      <span class="font-display text-lg font-medium text-stone-900">La Aldea de Amalia</span>
+    </a>
+    <div class="mt-8 rounded-3xl bg-white p-6 ring-1 ring-stone-200 sm:p-8">
+      <h1 class="font-display text-center text-3xl font-medium text-stone-900">{view.title}</h1>
+      <p class="mt-3 text-center text-stone-600">{view.text}</p>
+
+      {
+        r && (
+          <dl class="mt-8 space-y-3 border-y border-stone-200 py-5 text-sm [&>div]:flex [&>div]:justify-between [&>div]:gap-4 [&_dd]:text-right [&_dd]:font-medium [&_dd]:text-stone-900 [&_dt]:text-stone-500">
+            <div><dt>Casa</dt><dd>{r.property_name}</dd></div>
+            <div><dt>Ingreso</dt><dd>{formatDisplayDate(r.start)}</dd></div>
+            <div><dt>Salida</dt><dd>{formatDisplayDate(r.end)}</dd></div>
+            <div><dt>Estadía</dt><dd>{nights} noche{nights === 1 ? '' : 's'}, {r.guests} huésped{r.guests === 1 ? '' : 'es'}</dd></div>
+            <div><dt>{r.payment_id ? 'Seña pagada' : 'Seña'}</dt><dd>{formatArs(r.deposit_ars)}</dd></div>
+            {r.status === 'paid' && <div><dt>Resto al llegar</dt><dd>{formatArs(r.total_ars - r.deposit_ars)}</dd></div>}
+          </dl>
+        )
+      }
+
+      {
+        canRetry && r?.checkout_url && (
+          <a href={r.checkout_url} class="mt-6 flex w-full items-center justify-center rounded-full bg-stone-900 px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-stone-700">
+            Intentar el pago de nuevo
+          </a>
+        )
+      }
+      <a
+        href={wa(view.message)}
+        target="_blank"
+        rel="noopener noreferrer"
+        class={`${canRetry ? 'mt-3' : 'mt-6'} flex w-full items-center justify-center rounded-full bg-[#25D366] px-6 py-3.5 text-sm font-semibold text-stone-950 transition hover:brightness-95`}
+      >
+        {view.button}
+      </a>
+      {
+        r?.status === 'paid' && (
+          <div class="mt-6 text-center text-xs leading-relaxed text-stone-500">
+            <p>{POLICY_TEXT}</p>
+            <a
+              href={wa([`Hola! Soy ${r.name}. Quiero cancelar mi reserva.`, ...stay])}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="mt-3 inline-block underline"
+            >
+              Quiero cancelar mi reserva
+            </a>
+          </div>
+        )
+      }
+    </div>
+    <p class="mt-6 text-center text-sm"><a href="/#reservar" class="text-stone-600 underline">Volver a la web</a></p>
+  </main>
+</BaseLayout>

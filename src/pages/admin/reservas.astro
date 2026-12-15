@@ -1,0 +1,205 @@
+---
+import AdminLayout from '../../components/admin/AdminLayout.astro';
+import { formatArs, REFUND_DAYS } from '../../config/booking-policy';
+import { SITE } from '../../config/properties';
+import { isAdmin } from '../../lib/admin-auth';
+import { diffNights, formatDisplayDate } from '../../lib/date';
+import { setSetting } from '../../lib/db';
+import { PAYMENTS_KEY, paymentsConfigured, paymentsEnabled, paymentSecrets } from '../../lib/mercadopago';
+import {
+  cancelReservation,
+  deleteReservation,
+  listReservations,
+  markRefunded,
+  refundApplies,
+  setAlert,
+  todayArgentina,
+  type Reservation,
+} from '../../lib/reservations';
+
+// Reservas señadas en la web y el interruptor de los cobros.
+export const prerender = false;
+
+if (!(await isAdmin(Astro.cookies))) return Astro.redirect('/admin');
+
+const MESSAGES: Record<string, string> = {
+  enable: 'Cobros prendidos: la web ya recibe reservas con seña.',
+  disable: 'Cobros apagados: la web vuelve a reservar por WhatsApp.',
+  cancel: 'Reserva cancelada. Las fechas quedaron libres.',
+  refunded: 'Seña marcada como devuelta.',
+  resolved: 'Aviso resuelto.',
+  delete: 'Reserva borrada.',
+};
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+  const id = String(form.get('id') ?? '');
+  if (action === 'enable' && paymentsConfigured()) await setSetting(PAYMENTS_KEY, '1');
+  else if (action === 'disable') await setSetting(PAYMENTS_KEY, '0');
+  else if (action === 'cancel') await cancelReservation(id);
+  else if (action === 'refunded') await markRefunded(id);
+  else if (action === 'resolved') await setAlert(id, '');
+  else if (action === 'delete') await deleteReservation(id);
+  else return Astro.redirect('/admin/reservas');
+  return Astro.redirect(`/admin/reservas?ok=${action}`);
+}
+
+const ok = Astro.url.searchParams.get('ok');
+const enabled = await paymentsEnabled();
+const has = paymentSecrets();
+const checks = [
+  { ok: has.token, label: 'Llave de Mercado Pago (MP_ACCESS_TOKEN)' },
+  { ok: has.webhook, label: 'Clave de los avisos de pago (MP_WEBHOOK_SECRET)' },
+];
+
+const all = await listReservations();
+const today = todayArgentina();
+const now = Date.now();
+const needsRefund = (r: Reservation) => Boolean(r.refund_due && !r.refunded_at);
+const needsAttention = (r: Reservation) =>
+  r.status === 'conflict' || needsRefund(r) || (Boolean(r.alert) && r.status !== 'cancelled');
+const rest = all.filter((r) => !needsAttention(r));
+const groups: { title: string; items: Reservation[]; empty?: string }[] = [
+  { title: 'Para resolver', items: all.filter(needsAttention) },
+  {
+    title: 'Próximas reservas',
+    items: rest.filter((r) => r.status === 'paid' && r.end >= today),
+    empty: 'Todavía no hay reservas con seña.',
+  },
+  { title: 'Pagando ahora', items: rest.filter((r) => r.status === 'pending' && r.expires_at > now) },
+  {
+    title: 'Anteriores y canceladas',
+    items: rest.filter((r) => r.status === 'cancelled' || (r.status === 'paid' && today > r.end)).reverse(),
+  },
+].filter((g) => g.items.length > 0 || 'empty' in g);
+
+const BADGE = {
+  paid: { label: 'Seña pagada', cls: 'bg-emerald-50 text-emerald-700' },
+  pending: { label: 'Esperando el pago', cls: 'bg-amber-50 text-amber-800' },
+  conflict: { label: 'Fechas pisadas', cls: 'bg-red-50 text-red-700' },
+  cancelled: { label: 'Cancelada', cls: 'bg-stone-100 text-stone-600' },
+};
+
+function cancelWarning(r: Reservation): string {
+  if (!r.payment_id) return '¿Cancelar y liberar las fechas?';
+  if (r.status === 'conflict' || refundApplies(r.start)) {
+    return `¿Cancelar la reserva de ${r.name}? CORRESPONDE devolver la seña de ${formatArs(r.deposit_ars)}. La devolución la hacés vos desde Mercado Pago.`;
+  }
+  return `¿Cancelar la reserva de ${r.name}? Faltan menos de ${REFUND_DAYS} días: según tus reglas, la seña NO se devuelve.`;
+}
+---
+
+<AdminLayout active="reservas" title="Reservas">
+  {ok && MESSAGES[ok] && <p class="mt-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{MESSAGES[ok]}</p>}
+
+  <h1 class="font-display mt-8 text-2xl">Reservas</h1>
+
+  {
+    groups.map((g) => (
+      <section class="mt-6">
+        <h2 class="font-semibold">{g.title}</h2>
+        {g.items.length === 0 && <p class="mt-2 text-sm text-stone-500">{g.empty}</p>}
+        <ul class="mt-3 space-y-3">
+          {g.items.map((r) => (
+            <li class="rounded-2xl bg-white p-4 ring-1 ring-stone-200">
+              <div class="flex flex-wrap items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="flex flex-wrap items-center gap-2 font-semibold">
+                    {r.name}
+                    <span class={`rounded-full px-2 py-0.5 text-xs font-medium ${BADGE[r.status].cls}`}>{BADGE[r.status].label}</span>
+                    {r.refunded_at && (
+                      <span class="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600">Seña devuelta</span>
+                    )}
+                  </p>
+                  <p class="mt-1 text-sm">
+                    {r.property_name} · {formatDisplayDate(r.start)} → {formatDisplayDate(r.end)} · {diffNights(r.start, r.end)} noches · {r.guests} huéspedes
+                  </p>
+                  <p class="mt-1 text-sm text-stone-500">
+                    DNI o pasaporte: {r.document} · Seña {formatArs(r.deposit_ars)} · Resto {formatArs(r.total_ars - r.deposit_ars)}
+                  </p>
+                  {r.payment_id && <p class="mt-1 text-xs text-stone-500">Pago de Mercado Pago N.º {r.payment_id}</p>}
+                </div>
+                <div class="flex flex-wrap gap-2 text-sm">
+                  <a href={`https://wa.me/${r.phone}`} target="_blank" rel="noopener noreferrer" class="rounded-lg bg-stone-900 px-3 py-1.5 font-semibold text-white">
+                    WhatsApp
+                  </a>
+                  {r.status !== 'cancelled' && (
+                    <form method="post" data-confirm={cancelWarning(r)}>
+                      <input type="hidden" name="id" value={r.id} />
+                      <button name="action" value="cancel" class="rounded-lg px-3 py-1.5 text-red-600 ring-1 ring-red-200">Cancelar</button>
+                    </form>
+                  )}
+                  {r.alert && r.status !== 'conflict' && r.status !== 'cancelled' && (
+                    <form method="post" data-confirm="¿Ya lo resolviste? El aviso desaparece.">
+                      <input type="hidden" name="id" value={r.id} />
+                      <button name="action" value="resolved" class="rounded-lg px-3 py-1.5 ring-1 ring-stone-300">Ya lo resolví</button>
+                    </form>
+                  )}
+                  {needsRefund(r) && (
+                    <form method="post" data-confirm="¿Ya devolviste la seña desde Mercado Pago?">
+                      <input type="hidden" name="id" value={r.id} />
+                      <button name="action" value="refunded" class="rounded-lg px-3 py-1.5 ring-1 ring-stone-300">Ya devolví la seña</button>
+                    </form>
+                  )}
+                  {r.status === 'cancelled' && !needsRefund(r) && (
+                    <form method="post" data-confirm="¿Borrar esta reserva y los datos de la persona? No se puede deshacer.">
+                      <input type="hidden" name="id" value={r.id} />
+                      <button name="action" value="delete" class="rounded-lg px-3 py-1.5 text-stone-600 ring-1 ring-stone-200">Borrar</button>
+                    </form>
+                  )}
+                </div>
+              </div>
+              {r.alert && <p class="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{r.alert}</p>}
+              {needsRefund(r) && !r.alert && (
+                <p class="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  Falta devolver la seña de {formatArs(r.deposit_ars)} desde Mercado Pago.
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))
+  }
+
+  <section class="mt-10 rounded-3xl bg-white p-6 ring-1 ring-stone-200">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h2 class="font-semibold">Cobrar la seña en la web: {enabled ? 'prendido' : 'apagado'}</h2>
+        <p class="mt-1 max-w-xl text-sm text-stone-500">
+          {
+            enabled
+              ? 'La gente reserva pagando la seña con Mercado Pago.'
+              : 'Hoy la gente reserva por WhatsApp. Con las dos claves cargadas, vos ya podés probar el pago en la web mientras tengas el panel abierto.'
+          }
+        </p>
+      </div>
+      <form method="post" data-confirm={enabled ? '¿Apagar los cobros?' : '¿Prender los cobros para todo el mundo?'}>
+        <button
+          name="action"
+          value={enabled ? 'disable' : 'enable'}
+          disabled={!enabled && !paymentsConfigured()}
+          class="rounded-xl bg-stone-900 px-5 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-500"
+        >
+          {enabled ? 'Apagar cobros' : 'Prender cobros'}
+        </button>
+      </form>
+    </div>
+    <ul class="mt-4 space-y-1 text-sm">
+      {checks.map((c) => <li class={c.ok ? 'text-emerald-700' : 'text-amber-800'}>{c.ok ? '✓' : 'Falta:'} {c.label}</li>)}
+    </ul>
+    <p class="mt-4 text-sm text-stone-500">
+      Dirección para los avisos de pago (webhook) en Mercado Pago:
+      <code class="mt-1 block break-all rounded-lg bg-stone-100 px-3 py-2 text-xs text-stone-800">{SITE.url}/api/mercadopago</code>
+    </p>
+  </section>
+
+  <script>
+    document.querySelectorAll<HTMLFormElement>('form[data-confirm]').forEach((form) => {
+      form.addEventListener('submit', (event) => {
+        if (!confirm(form.dataset.confirm)) event.preventDefault();
+      });
+    });
+  </script>
+</AdminLayout>

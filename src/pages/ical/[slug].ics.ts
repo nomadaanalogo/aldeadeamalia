@@ -21,7 +21,8 @@ export const GET: APIRoute = async ({ params, url }) => {
   const exclude = para === 'booking' || para === 'airbnb' ? (para as ExternalChannel) : undefined;
 
   const { ranges } = await getPropertyAvailability(property);
-  const busy = mergedBusy(ranges, exclude);
+  // Lo que se está pagando en este momento no se exporta: si no se paga, quedaría bloqueado horas afuera.
+  const busy = mergedBusy(ranges.filter((r) => !r.pending), exclude);
 
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
   const compact = (iso: string) => iso.replace(/-/g, '');

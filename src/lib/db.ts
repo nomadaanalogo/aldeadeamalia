@@ -27,7 +27,7 @@ export interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
   all<T>(): Promise<D1Result<T>>;
   first<T>(): Promise<T | null>;
-  run(): Promise<{ meta: { last_row_id: number } }>;
+  run(): Promise<{ meta: { last_row_id: number; changes: number } }>;
 }
 export interface D1Database {
   prepare(query: string): D1PreparedStatement;
@@ -59,6 +59,7 @@ function ensureSchema(db: D1Database) {
       "CREATE TABLE IF NOT EXISTS properties (slug TEXT PRIMARY KEY, name TEXT NOT NULL, tagline TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', guests INTEGER NOT NULL DEFAULT 2, bedrooms INTEGER NOT NULL DEFAULT 1, beds INTEGER NOT NULL DEFAULT 1, bathrooms INTEGER NOT NULL DEFAULT 1, min_nights INTEGER NOT NULL DEFAULT 2, currency TEXT NOT NULL DEFAULT 'USD', amenities TEXT NOT NULL DEFAULT '[]', sort_order INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT (datetime('now')))",
       "CREATE TABLE IF NOT EXISTS photos (id INTEGER PRIMARY KEY AUTOINCREMENT, property TEXT NOT NULL, url TEXT NOT NULL, alt TEXT NOT NULL DEFAULT '', sort_order INTEGER NOT NULL DEFAULT 0, file_id INTEGER)",
       "CREATE TABLE IF NOT EXISTS photo_files (id INTEGER PRIMARY KEY AUTOINCREMENT, content_type TEXT NOT NULL, data BLOB NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))",
+      "CREATE TABLE IF NOT EXISTS reservations (id TEXT PRIMARY KEY, property TEXT NOT NULL, property_name TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, guests INTEGER NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL, document TEXT NOT NULL, total REAL NOT NULL, currency TEXT NOT NULL, total_ars INTEGER NOT NULL, deposit_ars INTEGER NOT NULL, status TEXT NOT NULL, expires_at INTEGER NOT NULL, checkout_url TEXT NOT NULL DEFAULT '', payment_id TEXT NOT NULL DEFAULT '', alert TEXT NOT NULL DEFAULT '', refund_due INTEGER NOT NULL DEFAULT 0, refunded_at TEXT, ip TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')))",
       'CREATE TABLE IF NOT EXISTS login_failures (ip TEXT NOT NULL, at INTEGER NOT NULL)',
       'CREATE TABLE IF NOT EXISTS rates (property TEXT NOT NULL, date TEXT NOT NULL, price REAL NOT NULL, PRIMARY KEY (property, date))',
     ].join('\n'),

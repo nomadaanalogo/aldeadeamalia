@@ -1,0 +1,119 @@
+import { useState, type FormEvent } from 'react';
+import { formatArs, HOLD_MINUTES, POLICY_TEXT, quoteArs } from '../../config/booking-policy';
+
+interface DepositFormProps {
+  slug: string;
+  checkIn: string;
+  checkOut: string;
+  guests: number;
+  total: number;
+  arsPerUnit: number;
+  whatsappHref: string;
+}
+
+const inputClass =
+  'mt-1 block w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-base font-normal text-stone-900 sm:text-sm';
+
+/** Datos de la persona y pago de la seña. El servidor vuelve a calcular todo antes de cobrar. */
+export default function DepositForm({ slug, checkIn, checkOut, guests, total, arsPerUnit, whatsappHref }: DepositFormProps) {
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { totalArs, depositArs } = quoteArs(total, arsPerUnit);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    setSending(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/reservations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          property: slug,
+          checkIn,
+          checkOut,
+          guests,
+          depositArs,
+          name: data.get('name'),
+          phone: data.get('phone'),
+          document: data.get('document'),
+          accepted: data.get('accepted') === 'on',
+        }),
+      });
+      const result = (await response.json()) as { url?: string; error?: string };
+      if (result.url) {
+        window.location.assign(result.url);
+        return;
+      }
+      setError(result.error ?? 'No pudimos iniciar el pago. Probá de nuevo.');
+    } catch {
+      setError('No pudimos conectarnos. Revisá tu internet y probá de nuevo.');
+    }
+    setSending(false);
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <dl className="space-y-2 rounded-2xl bg-white p-4 text-sm ring-1 ring-stone-200">
+        <div className="flex justify-between gap-4 text-base font-semibold text-stone-900">
+          <dt>Seña para reservar</dt>
+          <dd>{formatArs(depositArs)}</dd>
+        </div>
+        <div className="flex justify-between gap-4 text-stone-600">
+          <dt>Resto al llegar</dt>
+          <dd>{formatArs(totalArs - depositArs)}</dd>
+        </div>
+      </dl>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <label className="text-sm font-medium text-stone-700">
+          Nombre y apellido
+          <input name="name" required minLength={3} maxLength={80} autoComplete="name" className={inputClass} />
+        </label>
+        <label className="text-sm font-medium text-stone-700">
+          WhatsApp
+          <input
+            name="phone"
+            type="tel"
+            required
+            minLength={8}
+            maxLength={25}
+            autoComplete="tel"
+            placeholder="Con código de área"
+            className={inputClass}
+          />
+        </label>
+        <label className="text-sm font-medium text-stone-700">
+          DNI o pasaporte
+          <input name="document" required minLength={6} maxLength={25} autoComplete="off" className={inputClass} />
+        </label>
+      </div>
+
+      <label className="flex items-start gap-3 text-sm leading-relaxed text-stone-600">
+        <input name="accepted" type="checkbox" required className="mt-1 h-4 w-4 shrink-0" />
+        <span>Acepto las condiciones: {POLICY_TEXT}</span>
+      </label>
+
+      {error && (
+        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+
+      <button
+        type="submit"
+        disabled={sending}
+        className="w-full rounded-full bg-stone-900 px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-stone-700 disabled:cursor-wait disabled:bg-stone-500"
+      >
+        {sending ? 'Abriendo Mercado Pago…' : `Pagar seña de ${formatArs(depositArs)}`}
+      </button>
+      <p className="text-center text-xs text-stone-500">
+        Pagás en la página de Mercado Pago. Te guardamos las fechas {HOLD_MINUTES} minutos.{' '}
+        <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="underline">
+          Prefiero consultar por WhatsApp
+        </a>
+      </p>
+    </form>
+  );
+}

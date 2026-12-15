@@ -7,6 +7,9 @@ import {
   todayISO,
 } from '../../lib/date';
 import { formatPrice, getStayRates } from '../../lib/pricing';
+import DepositForm from './DepositForm';
+import { PICK_STAY_EVENT, type PickedStay } from './search';
+import { usePayments } from './usePayments';
 import { formatArsEstimate, useUsdToArs } from './useUsdToArs';
 import type { DateRange, Property } from '../../lib/types';
 
@@ -96,6 +99,25 @@ export default function BookingWidget({ properties, initialSlug }: BookingWidget
     return () => window.removeEventListener('select-property', handleExternalSelect);
   }, [properties]);
 
+  // "Reservar" en los resultados del buscador: llega con casa, fechas y huéspedes ya elegidos.
+  useEffect(() => {
+    function handlePickStay(event: Event) {
+      const stay = (event as CustomEvent<PickedStay>).detail;
+      const picked = properties.find((p) => p.slug === stay.slug);
+      if (!picked) return;
+      setSelectedSlug(picked.slug);
+      setCheckIn(stay.checkIn);
+      setCheckOut(stay.checkOut);
+      setGuests(Math.min(stay.guests, picked.capacity.guests));
+      setConflict(null);
+      const [year, month] = stay.checkIn.split('-').map(Number);
+      setBaseYear(year);
+      setBaseMonth(month - 1);
+    }
+    window.addEventListener(PICK_STAY_EVENT, handlePickStay);
+    return () => window.removeEventListener(PICK_STAY_EVENT, handlePickStay);
+  }, [properties]);
+
   function handleSelectDate(iso: string) {
     if (!checkIn || (checkIn && checkOut)) {
       setCheckIn(iso);
@@ -134,6 +156,11 @@ export default function BookingWidget({ properties, initialSlug }: BookingWidget
   const stayRates = checkIn && checkOut ? getStayRates(checkIn, checkOut, property.pricing.seasons) : null;
   const uniformRate = stayRates && stayRates.every((r) => r === stayRates[0]) ? stayRates[0] : null;
   const total = stayRates ? stayRates.reduce((sum, r) => sum + r, 0) : null;
+
+  // La seña se cobra en pesos: sin precio o sin cotización, se sigue por WhatsApp.
+  const paymentsEnabled = usePayments();
+  const arsPerUnit = property.pricing.currency === 'USD' ? usdToArs : 1;
+  const payOnline = paymentsEnabled && canBook && total !== null && arsPerUnit !== null;
 
   const secondMonth = new Date(baseYear, baseMonth + 1, 1);
   const minDate = todayISO();
@@ -299,27 +326,42 @@ export default function BookingWidget({ properties, initialSlug }: BookingWidget
           )}
 
           {/* Sin fechas válidas no se puede mandar el mensaje: así siempre llega con check-in y check-out. */}
-          {canBook ? (
-            <a
-              href={whatsappHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex w-full items-center justify-center gap-2 rounded-full bg-[#25D366] px-6 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-95"
-            >
-              Reservar por WhatsApp
-            </a>
+          {payOnline ? (
+            <DepositForm
+              key={`${property.slug}-${checkIn}-${checkOut}`}
+              slug={property.slug}
+              checkIn={checkIn!}
+              checkOut={checkOut!}
+              guests={guests}
+              total={total!}
+              arsPerUnit={arsPerUnit!}
+              whatsappHref={whatsappHref}
+            />
           ) : (
-            <button
-              type="button"
-              disabled
-              className="flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-full bg-stone-200 px-6 py-3.5 text-sm font-semibold text-stone-500"
-            >
-              {checkIn && checkOut ? `Elegí al menos ${property.pricing.minNights} noches` : 'Elegí las fechas para reservar'}
-            </button>
+            <>
+              {canBook ? (
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex w-full items-center justify-center gap-2 rounded-full bg-[#25D366] px-6 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-95"
+                >
+                  Reservar por WhatsApp
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-full bg-stone-200 px-6 py-3.5 text-sm font-semibold text-stone-500"
+                >
+                  {checkIn && checkOut ? `Elegí al menos ${property.pricing.minNights} noches` : 'Elegí las fechas para reservar'}
+                </button>
+              )}
+              <p className="mt-3 text-center text-xs text-stone-400">
+                Coordinás y confirmás la reserva directamente con nosotros por WhatsApp.
+              </p>
+            </>
           )}
-          <p className="mt-3 text-center text-xs text-stone-400">
-            Coordinás y confirmás la reserva directamente con nosotros por WhatsApp.
-          </p>
         </div>
       </div>
     </div>

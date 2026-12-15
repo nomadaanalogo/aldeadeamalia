@@ -29,3 +29,12 @@ export function emitSearch(search: StaySearch) {
   history.replaceState(null, '', url);
   window.dispatchEvent(new CustomEvent<StaySearch>(SEARCH_EVENT, { detail: search }));
 }
+
+/** Elegir casa y fechas en el calendario desde afuera (resultados del buscador → BookingWidget). */
+export const PICK_STAY_EVENT = 'aldea:pick-stay';
+export interface PickedStay extends StaySearch {
+  slug: string;
+}
+export function emitPickStay(stay: PickedStay) {
+  window.dispatchEvent(new CustomEvent(PICK_STAY_EVENT, { detail: stay }));
+}

@@ -4,7 +4,8 @@ import { AMENITY_ICON_PATHS } from '../../lib/icons';
 import { formatPrice, getStayRates } from '../../lib/pricing';
 import type { DateRange, Property } from '../../lib/types';
 import { formatArsEstimate, useUsdToArs } from './useUsdToArs';
-import { emitSearch, readSearchFromURL, SEARCH_EVENT, type StaySearch } from './search';
+import { usePayments } from './usePayments';
+import { emitPickStay, emitSearch, readSearchFromURL, SEARCH_EVENT, type StaySearch } from './search';
 
 interface SearchResultsProps {
   properties: Property[];
@@ -176,6 +177,7 @@ interface ResultCardProps {
 function ResultCard({ property: p, search, nights, coverUrl, availability }: ResultCardProps) {
   const state = getStayState(p, search, nights, availability);
   const usdToArs = useUsdToArs();
+  const paymentsEnabled = usePayments();
   const loading = state === 'loading';
   const available = state === 'available';
   const rates = getStayRates(search.checkIn, search.checkOut, p.pricing.seasons);
@@ -259,7 +261,18 @@ function ResultCard({ property: p, search, nights, coverUrl, availability }: Res
           </a>
         </div>
 
-        {available ? (
+        {available && paymentsEnabled && total !== null ? (
+          <button
+            type="button"
+            onClick={() => {
+              emitPickStay({ ...search, slug: p.slug });
+              document.getElementById('reservar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            className="mt-5 w-full rounded-full bg-stone-900 px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-stone-700"
+          >
+            Reservar
+          </button>
+        ) : available ? (
           <a
             href={whatsappHref}
             target="_blank"

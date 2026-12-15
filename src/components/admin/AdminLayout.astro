@@ -2,7 +2,7 @@
 import '../../styles/global.css';
 import { SITE } from '../../config/properties';
 
-export type AdminSection = 'calendario' | 'casas' | 'precios' | 'conexiones';
+export type AdminSection = 'calendario' | 'reservas' | 'casas' | 'precios' | 'conexiones';
 
 interface Props {
   /** Sección activa. Sin sección (login, panel sin configurar) no se muestra el menú. */
@@ -14,6 +14,7 @@ const { active, title = 'Panel' } = Astro.props;
 
 const NAV: { id: AdminSection; label: string; href: string }[] = [
   { id: 'calendario', label: 'Calendario', href: '/admin' },
+  { id: 'reservas', label: 'Reservas', href: '/admin/reservas' },
   { id: 'casas', label: 'Casas y fotos', href: '/admin/casas' },
   { id: 'precios', label: 'Precios', href: '/admin/precios' },
   { id: 'conexiones', label: 'Booking / Airbnb', href: '/admin?tab=conexiones' },
@@ -47,7 +48,7 @@ const NAV: { id: AdminSection; label: string; href: string }[] = [
             </div>
           </header>
 
-          <nav class="mt-6 grid grid-cols-2 gap-1 rounded-2xl bg-stone-200/60 p-1 text-sm font-medium sm:inline-grid sm:grid-cols-4">
+          <nav class="mt-6 grid grid-cols-2 gap-1 rounded-2xl bg-stone-200/60 p-1 text-sm font-medium sm:inline-grid sm:grid-cols-5">
             {NAV.map((item) => (
               <a
                 href={item.href}
