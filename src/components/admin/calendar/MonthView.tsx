@@ -3,6 +3,7 @@ import type { CalendarHouse } from '../../../lib/admin-calendar';
 import { buildMonthGrid, weekdayLabels } from '../../../lib/date';
 import Bars, { BAR_STEP } from './Bars';
 import DayCell from './DayCell';
+import SelectionFrame from './SelectionFrame';
 import { priceMap, segmentsFor, type Selection } from './model';
 
 interface MonthViewProps {
@@ -12,10 +13,12 @@ interface MonthViewProps {
   today: string;
   selection: Selection | null;
   onTap: (house: string, iso: string) => void;
+  /** Más chico, para ver varias casas a la vez. */
+  compact?: boolean;
 }
 
 /** Un mes entero de una casa. */
-export default function MonthView({ house, year, month, today, selection, onTap }: MonthViewProps) {
+export default function MonthView({ house, year, month, today, selection, onTap, compact }: MonthViewProps) {
   const prices = useMemo(() => priceMap(house), [house]);
   const grid = buildMonthGrid(year, month);
   const weeks = Array.from({ length: grid.length / 7 }, (_, i) => grid.slice(i * 7, i * 7 + 7));
@@ -25,7 +28,7 @@ export default function MonthView({ house, year, month, today, selection, onTap 
     <div className="touch-pan-y select-none overflow-hidden rounded-2xl border border-stone-200 bg-white">
       <div className="grid grid-cols-7 border-b border-stone-200 text-xs text-stone-600">
         {weekdayLabels().map((w) => (
-          <span key={w} className="px-1.5 py-2 capitalize sm:px-2">{w}</span>
+          <span key={w} className={`px-1.5 py-2 capitalize ${compact ? '' : 'sm:px-2'}`}>{w}</span>
         ))}
       </div>
       {weeks.map((week) => {
@@ -42,12 +45,13 @@ export default function MonthView({ house, year, month, today, selection, onTap 
                 price={prices.get(day.iso)}
                 selection={selection}
                 onTap={onTap}
-                showNumber
                 faded={!day.inCurrentMonth}
-                minHeight={62 + lanes * BAR_STEP}
+                compact={compact}
+                minHeight={(compact ? 54 : 62) + lanes * BAR_STEP}
               />
             ))}
-            <Bars segments={segments} columns={7} top={34} />
+            <Bars segments={segments} columns={7} top={compact ? 31 : 34} />
+            {selection?.house === house.slug && <SelectionFrame selection={selection} days={week.map((d) => d.iso)} />}
           </div>
         );
       })}

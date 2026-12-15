@@ -7,7 +7,6 @@ import { eventsIn, monthAt, MONTHS_AHEAD, offsetOf, plural, shortDate, type Sele
 import MonthView from './MonthView';
 import Panel, { type Save } from './Panel';
 import Summary from './Summary';
-import TimelineView from './TimelineView';
 import { useDragSelect } from './use-drag-select';
 
 const VIEW_KEY = 'panel:vista';
@@ -166,7 +165,17 @@ export default function AdminCalendar({ initial }: { initial: CalendarData }) {
           {single ? (
             <MonthView house={single} year={year} month={month} today={today} selection={selection} onTap={tap} />
           ) : (
-            <TimelineView houses={houses} offset={offset} today={today} selection={selection} onTap={tap} onOffset={setOffset} />
+            // Una al lado de la otra si entran; si no, una debajo de la otra.
+            <div className="@container">
+              <div className="grid gap-x-4 gap-y-6 @xl:grid-cols-2">
+                {houses.map((h) => (
+                  <section key={h.slug} className="min-w-0">
+                    <h2 className="mb-2 text-sm font-semibold">{h.name}</h2>
+                    <MonthView house={h} year={year} month={month} today={today} selection={selection} onTap={tap} compact />
+                  </section>
+                ))}
+              </div>
+            </div>
           )}
         </div>
 
@@ -215,7 +224,7 @@ export default function AdminCalendar({ initial }: { initial: CalendarData }) {
                 </button>
               </div>
             </div>
-            {selection.open && <p className="mt-2 text-sm text-sky-800">Para elegir más noches, tocá otro día o arrastrá.</p>}
+            {selection.open && <p className="mt-2 text-sm text-sky-800">Para elegir más noches, tocá otro día o arrastrá los círculos azules.</p>}
             {notice && (
               <p role="status" className={`mt-3 rounded-lg px-3 py-2 text-sm ${notice.ok ? 'bg-emerald-100 text-emerald-900' : 'bg-red-100 text-red-900'}`}>
                 {notice.text}

@@ -10,12 +10,10 @@ interface BarsProps {
   /** Días de la fila: las barras se ubican en proporción. */
   columns: number;
   top: number;
-  /** En la vista deslizable, el nombre queda a la vista mientras se ve la barra. */
-  followScroll?: boolean;
 }
 
 /** Barras de reserva encima de los días. No reciben el mouse: el toque va al día de abajo. */
-export default function Bars({ segments, columns, top, followScroll }: BarsProps) {
+export default function Bars({ segments, columns, top }: BarsProps) {
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-10">
       {segments.map(({ event, at, span, starts, ends, lane }) => (
@@ -29,7 +27,7 @@ export default function Bars({ segments, columns, top, followScroll }: BarsProps
             height: BAR_HEIGHT,
           }}
         >
-          <span className={`truncate ${followScroll ? 'sticky left-26 sm:left-34' : ''}`}>{event.name || SOURCES[event.source].label}</span>
+          <span className="truncate">{event.name || SOURCES[event.source].label}</span>
         </div>
       ))}
     </div>
