@@ -44,6 +44,11 @@ const OVERLAP = `EXISTS (
 const overlapParams = (r: Pick<Reservation, 'id' | 'property' | 'start' | 'end'>) =>
   [r.property, r.end, r.start, r.id, Date.now(), r.property, r.end, r.start] as const;
 
+/** Reservas hechas con el código de prueba: confirmadas sin cobrar. No se mandan a Booking ni a Airbnb. */
+const TEST_PREFIX = 'PRUEBA-';
+export const isTest = (r: Pick<Reservation, 'payment_id'>) => r.payment_id.startsWith(TEST_PREFIX);
+export const confirmTest = (r: Reservation) => confirmPaid(r, `${TEST_PREFIX}${r.id.slice(0, 8)}`);
+
 /** Hoy en Argentina (el servidor corre en UTC: a la noche ya estaría en el día siguiente). */
 export function todayArgentina(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
@@ -162,7 +167,7 @@ export async function setAlert(id: string, alert: string): Promise<void> {
 export async function cancelReservation(id: string): Promise<void> {
   const r = await getReservation(id);
   if (!r || r.status === 'cancelled') return;
-  const refund = r.payment_id && (r.status === 'conflict' || refundApplies(r.start)) ? 1 : 0;
+  const refund = r.payment_id && !isTest(r) && (r.status === 'conflict' || refundApplies(r.start)) ? 1 : 0;
   const db = await database();
   await db.prepare("UPDATE reservations SET status = 'cancelled', refund_due = ? WHERE id = ?").bind(refund, id).run();
 }

@@ -31,15 +31,16 @@ jobs:
         env:
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
 
-      # Claves de Mercado Pago: se cargan solo si ya existen en los secretos del repo.
+      # Claves de Mercado Pago y código de prueba: se cargan solo si ya existen en los secretos del repo.
       - name: Mercado Pago secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           MP_ACCESS_TOKEN: ${{ secrets.MP_ACCESS_TOKEN }}
           MP_WEBHOOK_SECRET: ${{ secrets.MP_WEBHOOK_SECRET }}
+          TEST_CODE: ${{ secrets.TEST_CODE }}
         run: |
-          for name in MP_ACCESS_TOKEN MP_WEBHOOK_SECRET; do
+          for name in MP_ACCESS_TOKEN MP_WEBHOOK_SECRET TEST_CODE; do
             if [ -n "${!name}" ]; then
               printf %s "${!name}" | npx wrangler secret put "$name" --config dist/server/wrangler.json
             else

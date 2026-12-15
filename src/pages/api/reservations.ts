@@ -1,3 +1,4 @@
+import { env } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import { quoteArs } from '../../config/booking-policy';
 import { isAdmin } from '../../lib/admin-auth';
@@ -7,7 +8,7 @@ import { getUsdToArs } from '../../lib/exchange-rate';
 import { createCheckout, paymentsConfigured, paymentsEnabled } from '../../lib/mercadopago';
 import { getStayRates } from '../../lib/pricing';
 import { getProperty } from '../../lib/properties-repo';
-import { dropHold, holdDates, setCheckoutUrl, todayArgentina } from '../../lib/reservations';
+import { confirmTest, dropHold, holdDates, setCheckoutUrl, todayArgentina } from '../../lib/reservations';
 
 export const prerender = false;
 
@@ -16,8 +17,18 @@ type Cookies = Parameters<typeof isAdmin>[0];
 // Con los cobros apagados, quien tiene el panel abierto igual puede probar la reserva en la web.
 const canPay = async (cookies: Cookies) => (await paymentsEnabled()) || (paymentsConfigured() && (await isAdmin(cookies)));
 
-/** ¿Se muestra la reserva con seña? */
-export const GET: APIRoute = async ({ cookies }) => json({ enabled: await canPay(cookies).catch(() => false) }, 200);
+// Código para probar la reserva sin pagar (secreto TEST_CODE). Solo vale con el panel abierto.
+const testCode = () => (env as { TEST_CODE?: string }).TEST_CODE?.trim() || undefined;
+
+/** ¿Se muestra la reserva con seña? ¿Y el campo del código de prueba? */
+export const GET: APIRoute = async ({ cookies }) => {
+  try {
+    const enabled = await canPay(cookies);
+    return json({ enabled, test: enabled && Boolean(testCode()) && (await isAdmin(cookies)) }, 200);
+  } catch {
+    return json({ enabled: false, test: false }, 200);
+  }
+};
 
 /** Guarda las fechas y devuelve la dirección de Mercado Pago. El precio se calcula acá, nunca llega del navegador. */
 export const POST: APIRoute = async ({ request, cookies }) => {
@@ -33,7 +44,9 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   const start = text('checkIn');
   const end = text('checkOut');
   const guests = Number(body.guests);
+  const code = text('code');
 
+  if (code && (code !== testCode() || !(await isAdmin(cookies)))) return fail('Ese código no es válido.', 400);
   if (name.length < 3 || name.length > 80) return fail('Escribí tu nombre y apellido.', 400);
   if (!/^\d{10,15}$/.test(phone)) return fail('Revisá el número de WhatsApp, con código de área.', 400);
   if (!/^[A-Z0-9]{6,20}$/.test(document)) return fail('Revisá el DNI o pasaporte.', 400);
@@ -80,6 +93,11 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   );
   if (held === 'taken') return fail('Otra persona está reservando esas fechas. Probá en unos minutos o elegí otras.', 409);
   if (held === 'too_many') return fail('Hay demasiadas reservas sin terminar. Probá en media hora.', 429);
+
+  if (code) {
+    await confirmTest(held);
+    return json({ url: `/reserva/${held.id}` }, 200);
+  }
 
   try {
     const url = await createCheckout(held);

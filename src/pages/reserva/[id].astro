@@ -4,7 +4,7 @@ import { WHATSAPP_NUMBER } from '../../config/properties';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { diffNights, formatDisplayDate } from '../../lib/date';
 import { processPayment } from '../../lib/mercadopago';
-import { getReservation } from '../../lib/reservations';
+import { getReservation, isTest } from '../../lib/reservations';
 
 // Adonde vuelve la persona después de pagar.
 export const prerender = false;
@@ -56,7 +56,7 @@ function getView() {
     return {
       title: '¡Reserva confirmada!',
       text: `Gracias, ${r.name.split(' ')[0]}. Recibimos tu seña y las fechas ya son tuyas. Escribinos para coordinar la llegada.`,
-      message: [`${hello} Ya pagué la seña de mi reserva 🙌`, ...stay, `💰 Seña pagada: ${formatArs(r.deposit_ars)}`],
+      message: [...(isTest(r) ? ['🧪 PRUEBA, sin pago'] : []), `${hello} Ya pagué la seña de mi reserva 🙌`, ...stay, `💰 Seña pagada: ${formatArs(r.deposit_ars)}`],
       button: 'Seguir por WhatsApp',
     };
   }
@@ -118,7 +118,7 @@ const nights = r ? diffNights(r.start, r.end) : 0;
             <div><dt>Ingreso</dt><dd>{formatDisplayDate(r.start)}</dd></div>
             <div><dt>Salida</dt><dd>{formatDisplayDate(r.end)}</dd></div>
             <div><dt>Estadía</dt><dd>{nights} noche{nights === 1 ? '' : 's'}, {r.guests} huésped{r.guests === 1 ? '' : 'es'}</dd></div>
-            <div><dt>{r.payment_id ? 'Seña pagada' : 'Seña'}</dt><dd>{formatArs(r.deposit_ars)}</dd></div>
+            <div><dt>{isTest(r) ? 'Seña (prueba, sin cobro)' : r.payment_id ? 'Seña pagada' : 'Seña'}</dt><dd>{formatArs(r.deposit_ars)}</dd></div>
             {r.status === 'paid' && <div><dt>Resto al llegar</dt><dd>{formatArs(r.total_ars - r.deposit_ars)}</dd></div>}
           </dl>
         )

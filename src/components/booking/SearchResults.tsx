@@ -177,7 +177,7 @@ interface ResultCardProps {
 function ResultCard({ property: p, search, nights, coverUrl, availability }: ResultCardProps) {
   const state = getStayState(p, search, nights, availability);
   const usdToArs = useUsdToArs();
-  const paymentsEnabled = usePayments();
+  const { enabled: paymentsEnabled } = usePayments();
   const loading = state === 'loading';
   const available = state === 'available';
   const rates = getStayRates(search.checkIn, search.checkOut, p.pricing.seasons);

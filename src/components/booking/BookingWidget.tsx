@@ -158,9 +158,9 @@ export default function BookingWidget({ properties, initialSlug }: BookingWidget
   const total = stayRates ? stayRates.reduce((sum, r) => sum + r, 0) : null;
 
   // La seña se cobra en pesos: sin precio o sin cotización, se sigue por WhatsApp.
-  const paymentsEnabled = usePayments();
+  const payments = usePayments();
   const arsPerUnit = property.pricing.currency === 'USD' ? usdToArs : 1;
-  const payOnline = paymentsEnabled && canBook && total !== null && arsPerUnit !== null;
+  const payOnline = payments.enabled && canBook && total !== null && arsPerUnit !== null;
 
   const secondMonth = new Date(baseYear, baseMonth + 1, 1);
   const minDate = todayISO();
@@ -336,6 +336,7 @@ export default function BookingWidget({ properties, initialSlug }: BookingWidget
               total={total!}
               arsPerUnit={arsPerUnit!}
               whatsappHref={whatsappHref}
+              allowTestCode={payments.test}
             />
           ) : (
             <>

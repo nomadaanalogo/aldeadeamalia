@@ -9,14 +9,17 @@ interface DepositFormProps {
   total: number;
   arsPerUnit: number;
   whatsappHref: string;
+  /** Muestra el campo del código de prueba (solo con el panel abierto). */
+  allowTestCode: boolean;
 }
 
 const inputClass =
   'mt-1 block w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-base font-normal text-stone-900 sm:text-sm';
 
 /** Datos de la persona y pago de la seña. El servidor vuelve a calcular todo antes de cobrar. */
-export default function DepositForm({ slug, checkIn, checkOut, guests, total, arsPerUnit, whatsappHref }: DepositFormProps) {
+export default function DepositForm({ slug, checkIn, checkOut, guests, total, arsPerUnit, whatsappHref, allowTestCode }: DepositFormProps) {
   const [sending, setSending] = useState(false);
+  const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const { totalArs, depositArs } = quoteArs(total, arsPerUnit);
 
@@ -35,6 +38,7 @@ export default function DepositForm({ slug, checkIn, checkOut, guests, total, ar
           checkOut,
           guests,
           depositArs,
+          code,
           name: data.get('name'),
           phone: data.get('phone'),
           document: data.get('document'),
@@ -90,6 +94,13 @@ export default function DepositForm({ slug, checkIn, checkOut, guests, total, ar
         </label>
       </div>
 
+      {allowTestCode && (
+        <label className="block rounded-2xl bg-amber-50 p-4 text-sm font-medium text-amber-900">
+          Código de prueba (solo lo ves vos, por tener el panel abierto)
+          <input value={code} onChange={(e) => setCode(e.target.value)} maxLength={40} autoComplete="off" className={inputClass} />
+        </label>
+      )}
+
       <label className="flex items-start gap-3 text-sm leading-relaxed text-stone-600">
         <input name="accepted" type="checkbox" required className="mt-1 h-4 w-4 shrink-0" />
         <span>Acepto las condiciones: {POLICY_TEXT}</span>
@@ -106,7 +117,9 @@ export default function DepositForm({ slug, checkIn, checkOut, guests, total, ar
         disabled={sending}
         className="w-full rounded-full bg-stone-900 px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-stone-700 disabled:cursor-wait disabled:bg-stone-500"
       >
-        {sending ? 'Abriendo Mercado Pago…' : `Pagar seña de ${formatArs(depositArs)}`}
+        {code.trim()
+          ? sending ? 'Reservando…' : 'Reservar sin pagar (prueba)'
+          : sending ? 'Abriendo Mercado Pago…' : `Pagar seña de ${formatArs(depositArs)}`}
       </button>
       <p className="text-center text-xs text-stone-500">
         Pagás en la página de Mercado Pago. Te guardamos las fechas {HOLD_MINUTES} minutos.{' '}

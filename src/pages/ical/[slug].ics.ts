@@ -22,7 +22,8 @@ export const GET: APIRoute = async ({ params, url }) => {
 
   const { ranges } = await getPropertyAvailability(property);
   // Lo que se está pagando en este momento no se exporta: si no se paga, quedaría bloqueado horas afuera.
-  const busy = mergedBusy(ranges.filter((r) => !r.pending), exclude);
+  // Las reservas de prueba tampoco.
+  const busy = mergedBusy(ranges.filter((r) => !r.pending && !r.test), exclude);
 
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
   const compact = (iso: string) => iso.replace(/-/g, '');

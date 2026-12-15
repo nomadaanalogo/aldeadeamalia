@@ -1,5 +1,5 @@
 import { getSettings, listBlocks } from './db';
-import { listActiveReservations } from './reservations';
+import { isTest, listActiveReservations } from './reservations';
 import { mergeOverlapping, parseBusyRanges } from './ical';
 import type { BusySource, DateRange, ExternalChannel, Property } from './types';
 
@@ -13,6 +13,8 @@ export interface SourcedRange extends DateRange {
   note?: string;
   /** Fechas guardadas mientras alguien paga: todavía no es una reserva. */
   pending?: boolean;
+  /** Reserva de prueba, sin pago. */
+  test?: boolean;
 }
 
 export interface PropertyAvailability {
@@ -94,6 +96,7 @@ export async function getPropertyAvailability(property: Property, { fresh = fals
       source: 'web' as const,
       note: r.status === 'pending' ? `${r.name} (pagando ahora)` : r.name,
       pending: r.status === 'pending',
+      test: isTest(r),
     })),
   ];
   return { ranges, failed };
