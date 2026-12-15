@@ -7,7 +7,7 @@ export const HOLD_MINUTES = 30;
 export const POLICY_TEXT =
   `Reservás con una seña del ${DEPOSIT_RATE * 100}% y el resto lo pagás al llegar. ` +
   `Si cancelás con ${REFUND_DAYS} días o más de anticipación al ingreso, te devolvemos la seña completa. ` +
-  `Con menos de ${REFUND_DAYS} días, la seña no se devuelve, salvo que la ley indique lo contrario. ` +
+  `Con menos de ${REFUND_DAYS} días, la seña no se devuelve. ` +
   'Las cancelaciones se piden por WhatsApp.';
 
 /** Total y seña en pesos, redondeados a la centena. Lo usan la web y el cobro: así siempre coinciden. */

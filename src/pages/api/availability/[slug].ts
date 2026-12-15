@@ -5,9 +5,6 @@ import { getPropertyAvailability, mergedBusy } from '../../../lib/availability';
 // Ruta dinámica: se ejecuta como función serverless en Cloudflare, no se pre-renderiza.
 export const prerender = false;
 
-// Cuánto tiempo se puede servir la respuesta desde caché (CDN/navegador) antes de re-consultar.
-const CACHE_TTL_SECONDS = 300; // 5 min
-
 /** Días ocupados de una casa: Booking + Airbnb + reservas web + bloqueos manuales, combinados. */
 export const GET: APIRoute = async ({ params }) => {
   const property = params.slug ? await getProperty(params.slug, { includeHidden: true }) : undefined;
@@ -37,7 +34,9 @@ function jsonResponse(body: unknown, status: number): Response {
     status,
     headers: {
       'Content-Type': 'application/json',
-      'Cache-Control': `public, max-age=${CACHE_TTL_SECONDS}, stale-while-revalidate=900`,
+      // Sin caché: una reserva recién hecha se tiene que ver enseguida. Booking y Airbnb ya se
+      // guardan 15 min del lado del servidor (lib/availability.ts).
+      'Cache-Control': 'no-store',
     },
   });
 }

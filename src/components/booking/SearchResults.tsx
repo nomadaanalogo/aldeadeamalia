@@ -37,7 +37,7 @@ export default function SearchResults({ properties, coverUrls }: SearchResultsPr
     Promise.all(
       properties.map(async (p) => {
         try {
-          const res = await fetch(`/api/availability/${p.slug}`);
+          const res = await fetch(`/api/availability/${p.slug}`, { cache: 'no-store' });
           const data = await res.json();
           return [p.slug, { busy: data.busy ?? [], warning: data.warning ?? null }] as const;
         } catch {

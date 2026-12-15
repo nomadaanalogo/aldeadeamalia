@@ -136,4 +136,11 @@ const maxGuests = Math.max(2, ...PROPERTIES.map((p) => p.capacity.guests));
   </main>
 
   <Footer />
+
+  <script>
+    // Al volver con "atrás" el navegador muestra la página congelada: se recarga para ver las fechas al día.
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) location.reload();
+    });
+  </script>
 </BaseLayout>

@@ -58,7 +58,7 @@ export default function BookingWidget({ properties, initialSlug }: BookingWidget
     let cancelled = false;
     setAvailability({ busy: [], loading: true, warning: null });
 
-    fetch(`/api/availability/${property.slug}`)
+    fetch(`/api/availability/${property.slug}`, { cache: 'no-store' })
       .then((res) => res.json())
       .then((data: { busy: DateRange[]; warning?: string }) => {
         if (cancelled) return;
