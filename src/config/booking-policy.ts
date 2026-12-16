@@ -3,6 +3,8 @@ export const DEPOSIT_RATE = 0.3;
 export const REFUND_DAYS = 30;
 /** Cuánto se guardan las fechas mientras la persona paga. */
 export const HOLD_MINUTES = 30;
+export const CHECK_IN_TIME = '14:00';
+export const CHECK_OUT_TIME = '11:00';
 
 export const POLICY_TEXT =
   `Reservás con una seña del ${DEPOSIT_RATE * 100}% y el resto lo pagás al llegar. ` +

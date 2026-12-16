@@ -61,7 +61,7 @@ const photos = [
 
   <div class="relative mx-auto w-full max-w-6xl px-5 pb-14 pt-32 sm:px-8 sm:pb-20 lg:py-24 lg:text-center">
     <p class="mb-3 text-sm font-medium uppercase tracking-[0.2em] text-white/90 drop-shadow-md">
-      Reservá por WhatsApp
+      Reservá online
     </p>
     <h1 class="font-display max-w-2xl text-3xl font-medium leading-[1.15] text-white drop-shadow-md sm:text-4xl lg:max-w-none lg:whitespace-nowrap lg:text-[2.75rem]">
       Vení a descansar al sur de Mar del Plata
@@ -69,12 +69,16 @@ const photos = [
 
     <div class="mt-8">
       <HeroSearch client:load maxGuests={maxGuests} />
-      <a
-        href="#casas"
-        class="mt-4 inline-block text-sm font-semibold text-white underline underline-offset-4 drop-shadow-md hover:text-white/80"
-      >
-        Conocer las casas
-      </a>
+      <div class="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-sm font-semibold text-white drop-shadow-md lg:justify-center">
+        <a href="#casas" class="inline-flex items-center gap-2 py-1 underline underline-offset-4 hover:text-white/80">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4 shrink-0" aria-hidden="true"><path d="m3 10.5 9-7.5 9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" /></svg>
+          Conocer las casas
+        </a>
+        <a href="#opiniones" class="inline-flex items-center gap-2 py-1 underline underline-offset-4 hover:text-white/80">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4 shrink-0" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z" /></svg>
+          Ver reseñas de huéspedes
+        </a>
+      </div>
     </div>
   </div>
 </section>

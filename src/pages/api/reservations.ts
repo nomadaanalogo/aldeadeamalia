@@ -4,7 +4,7 @@ import { quoteArs } from '../../config/booking-policy';
 import { isAdmin } from '../../lib/admin-auth';
 import { getPropertyAvailability, mergedBusy } from '../../lib/availability';
 import { diffNights, rangeHasConflict } from '../../lib/date';
-import { isEmail, sendConfirmation } from '../../lib/email';
+import { isEmail, notifyOwner, sendConfirmation } from '../../lib/email';
 import { getUsdToArs } from '../../lib/exchange-rate';
 import { createCheckout, paymentsConfigured, paymentsEnabled } from '../../lib/mercadopago';
 import { getStayRates } from '../../lib/pricing';
@@ -98,7 +98,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   if (held === 'too_many') return fail('Hay demasiadas reservas sin terminar. Probá en media hora.', 429);
 
   if (code) {
-    if (await confirmTest(held)) await sendConfirmation(held);
+    if (await confirmTest(held)) await Promise.all([sendConfirmation(held), notifyOwner(held)]);
     return json({ url: `/reserva/${held.id}` }, 200);
   }
 

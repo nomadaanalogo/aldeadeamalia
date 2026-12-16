@@ -1,4 +1,5 @@
 ---
+import { CHECK_IN_TIME, CHECK_OUT_TIME } from '../config/booking-policy';
 import BackgroundIllustration from './ui/BackgroundIllustration.astro';
 
 const faqs = [
@@ -8,11 +9,11 @@ const faqs = [
   },
   {
     q: '¿Cuál es el horario de check-in y check-out?',
-    a: 'Lo coordinamos con vos por WhatsApp al confirmar la reserva, según la fecha y la disponibilidad.',
+    a: `El ingreso es desde las ${CHECK_IN_TIME} y la salida hasta las ${CHECK_OUT_TIME}.`,
   },
   {
     q: '¿Se admiten mascotas?',
-    a: 'No, por el momento no admitimos mascotas de huéspedes.',
+    a: 'No, no aceptamos mascotas.',
   },
   {
     q: '¿Cuál es la estadía mínima?',

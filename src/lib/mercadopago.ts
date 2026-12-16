@@ -3,7 +3,7 @@ import { HOLD_MINUTES } from '../config/booking-policy';
 import { SITE } from '../config/properties';
 import { getPropertyAvailability } from './availability';
 import { getSettings } from './db';
-import { sendConfirmation } from './email';
+import { notifyOwner, sendConfirmation } from './email';
 import { getProperty } from './properties-repo';
 import { confirmPaid, getReservation, markRefunded, setAlert, type Reservation } from './reservations';
 
@@ -96,9 +96,13 @@ export async function processPayment(paymentId: string, expectedReservation?: st
   if (payment.status === 'refunded' || payment.status === 'charged_back') return markRefunded(id, paymentId);
   if (payment.status !== 'approved') return;
   if (payment.currency_id !== 'ARS' || payment.transaction_amount < r.deposit_ars) {
-    return setAlert(id, `El pago ${paymentId} no coincide con la seña. Revisalo en Mercado Pago.`);
+    return alertOwner(r, `El pago ${paymentId} no coincide con la seña. Revisalo en Mercado Pago.`);
   }
-  if (!(await confirmPaid(r, paymentId))) return;
+  if (!(await confirmPaid(r, paymentId))) {
+    // Aviso repetido: nada nuevo. Si en cambio quedó un problema anotado (fechas pisadas, pago doble), se avisa.
+    if ((await getReservation(id))?.alert !== r.alert) await notifyOwner(r);
+    return;
+  }
 
   // ¿Alguien reservó lo mismo en Booking o Airbnb mientras pagaba?
   const property = await getProperty(r.property, { includeHidden: true });
@@ -107,9 +111,16 @@ export async function processPayment(paymentId: string, expectedReservation?: st
   const clash = ranges.find((x) => (x.source === 'booking' || x.source === 'airbnb') && x.start < r.end && x.end > r.start);
   if (clash) {
     // Sin correo automático: primero hay que ver quién se queda con las fechas.
-    return setAlert(id, `Ojo: ${clash.source === 'booking' ? 'Booking' : 'Airbnb'} también tiene ocupadas estas fechas. Revisalo ya.`);
+    return alertOwner(r, `Ojo: ${clash.source === 'booking' ? 'Booking' : 'Airbnb'} también tiene ocupadas estas fechas. Revisalo ya.`);
   }
-  await sendConfirmation(r);
+  await Promise.all([sendConfirmation(r), notifyOwner(r)]);
+}
+
+/** Anota el problema en la reserva y le manda un correo a la dueña, una sola vez aunque el aviso se repita. */
+async function alertOwner(r: Reservation, alert: string): Promise<void> {
+  if (r.alert === alert) return;
+  await setAlert(r.id, alert);
+  await notifyOwner(r);
 }
 
 /** Verifica la firma del aviso (cabecera x-signature) con la clave secreta del webhook. */

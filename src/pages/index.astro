@@ -12,6 +12,7 @@ import FAQ from '../components/FAQ.astro';
 import Footer from '../components/Footer.astro';
 import BookingWidget from '../components/booking/BookingWidget';
 import BackgroundIllustration from '../components/ui/BackgroundIllustration.astro';
+import { CHECK_IN_TIME, CHECK_OUT_TIME } from '../config/booking-policy';
 import { SITE } from '../config/properties';
 import { getProperties } from '../lib/properties-repo';
 
@@ -55,6 +56,9 @@ const jsonLd = PROPERTIES.map((property) => {
       '@type': 'City',
       name: 'Mar del Plata',
     },
+    checkinTime: CHECK_IN_TIME,
+    checkoutTime: CHECK_OUT_TIME,
+    petsAllowed: false,
     numberOfRooms: property.capacity.bedrooms,
     occupancy: {
       '@type': 'QuantitativeValue',
@@ -123,6 +127,11 @@ const maxGuests = Math.max(2, ...PROPERTIES.map((p) => p.capacity.guests));
       <p class="mx-auto mt-3 max-w-md text-center text-stone-500">
         El calendario se actualiza con la disponibilidad real de cada casa.
       </p>
+      <ul class="relative mx-auto mt-6 flex max-w-2xl flex-wrap justify-center gap-x-6 gap-y-2 text-sm font-medium text-stone-700">
+        <li>Ingreso desde las {CHECK_IN_TIME}</li>
+        <li>Salida hasta las {CHECK_OUT_TIME}</li>
+        <li>No aceptamos mascotas</li>
+      </ul>
 
       <div class="mt-12">
         <BookingWidget client:idle properties={PROPERTIES} />
