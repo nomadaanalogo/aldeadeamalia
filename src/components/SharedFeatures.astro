@@ -1,0 +1,37 @@
+---
+import AmenityIcon from './ui/AmenityIcon.astro';
+import { CHECK_IN_TIME, CHECK_OUT_TIME } from '../config/booking-policy';
+import type { Property } from '../lib/types';
+
+interface Props {
+  amenities: Property['amenities'];
+  /** Cantidad de casas publicadas, para el título. */
+  houses: number;
+}
+
+const { amenities, houses } = Astro.props;
+const title = houses === 1 ? 'La casa tiene' : houses === 2 ? 'Las dos casas tienen' : 'Todas las casas tienen';
+const rules = [`Ingreso desde las ${CHECK_IN_TIME}`, `Salida hasta las ${CHECK_OUT_TIME}`, 'No aceptamos mascotas'];
+---
+
+{/* Lo que vale para todas las casas se dice una sola vez, acá. */}
+<div class="rounded-3xl bg-white p-6 ring-1 ring-stone-200 sm:p-8">
+  {
+    amenities.length > 0 && (
+      <>
+        <h3 class="font-display text-2xl font-medium text-stone-900">{title}</h3>
+        <ul class="mt-5 grid gap-x-6 gap-y-3 text-stone-700 sm:grid-cols-2 lg:flex lg:flex-wrap lg:gap-x-8">
+          {amenities.map((amenity) => (
+            <li class="flex items-center gap-2.5">
+              <AmenityIcon icon={amenity.icon} class="h-5 w-5 shrink-0 text-sky-600" />
+              {amenity.label}
+            </li>
+          ))}
+        </ul>
+      </>
+    )
+  }
+  <ul class:list={['flex flex-col gap-x-8 gap-y-2 text-sm font-medium text-stone-700 sm:flex-row sm:flex-wrap', amenities.length > 0 && 'mt-6 border-t border-stone-200 pt-5']}>
+    {rules.map((rule) => <li>{rule}</li>)}
+  </ul>
+</div>

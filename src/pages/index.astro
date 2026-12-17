@@ -5,6 +5,7 @@ import HowToGet from '../components/HowToGet.astro';
 import Header from '../components/Header.astro';
 import Hero from '../components/Hero.astro';
 import PropertyShowcase from '../components/PropertyShowcase.astro';
+import SharedFeatures from '../components/SharedFeatures.astro';
 import Reviews from '../components/Reviews.astro';
 import Location from '../components/Location.astro';
 import Interests from '../components/Interests.astro';
@@ -78,6 +79,12 @@ const jsonLd = PROPERTIES.map((property) => {
 const coverUrls: Record<string, string> = Object.fromEntries(
   PROPERTIES.filter((p) => p.photos[0]).map((p) => [p.slug, p.photos[0].url]),
 );
+// Lo que tienen todas las casas se muestra una sola vez; en cada una queda solo lo propio.
+const sharedAmenities = (PROPERTIES[0]?.amenities ?? []).filter((a) =>
+  PROPERTIES.every((p) => p.amenities.some((x) => x.label === a.label)),
+);
+const ownAmenities = (p: (typeof PROPERTIES)[number]) =>
+  p.amenities.filter((a) => !sharedAmenities.some((x) => x.label === a.label));
 const maxGuests = Math.max(2, ...PROPERTIES.map((p) => p.capacity.guests));
 ---
 
@@ -106,8 +113,9 @@ const maxGuests = Math.max(2, ...PROPERTIES.map((p) => p.capacity.guests));
       </div>
       <div class="relative mx-auto max-w-6xl space-y-24 px-5 sm:space-y-32 sm:px-8">
         {PROPERTIES.map((property, i) => (
-          <PropertyShowcase property={property} reversed={i % 2 === 1} />
+          <PropertyShowcase property={property} ownAmenities={ownAmenities(property)} reversed={i % 2 === 1} />
         ))}
+        <SharedFeatures amenities={sharedAmenities} houses={PROPERTIES.length} />
       </div>
     </section>
 
@@ -127,11 +135,6 @@ const maxGuests = Math.max(2, ...PROPERTIES.map((p) => p.capacity.guests));
       <p class="mx-auto mt-3 max-w-md text-center text-stone-500">
         El calendario se actualiza con la disponibilidad real de cada casa.
       </p>
-      <ul class="relative mx-auto mt-6 flex max-w-2xl flex-wrap justify-center gap-x-6 gap-y-2 text-sm font-medium text-stone-700">
-        <li>Ingreso desde las {CHECK_IN_TIME}</li>
-        <li>Salida hasta las {CHECK_OUT_TIME}</li>
-        <li>No aceptamos mascotas</li>
-      </ul>
 
       <div class="mt-12">
         <BookingWidget client:idle properties={PROPERTIES} />

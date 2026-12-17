@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { addDaysISO, diffNights, formatDisplayDate, rangeHasConflict, todayISO } from '../../lib/date';
-import { AMENITY_ICON_PATHS } from '../../lib/icons';
 import { formatPrice, getStayRates } from '../../lib/pricing';
 import type { DateRange, Property } from '../../lib/types';
 import { formatArsEstimate, useUsdToArs } from './useUsdToArs';
@@ -209,56 +208,30 @@ function ResultCard({ property: p, search, nights, coverUrl, availability }: Res
         !loading && !available ? 'opacity-75' : '',
       ].join(' ')}
     >
-      {coverUrl && <img src={coverUrl} alt={p.name} className="aspect-16/10 w-full object-cover" loading="lazy" />}
-      <div className="p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h3 className="font-display text-2xl font-medium text-stone-900">{p.name}</h3>
-            <p className="text-sm text-stone-500">{p.tagline}</p>
-          </div>
-          <span className={`rounded-full px-3 py-1 text-xs font-semibold ${status.tone}`}>{status.label}</span>
-        </div>
-
-        <p className="mt-4 text-sm text-stone-600">
-          {p.capacity.guests} huéspedes · {p.capacity.bedrooms} dormitorios · {p.capacity.beds} camas ·{' '}
-          {p.capacity.bathrooms} baño{p.capacity.bathrooms === 1 ? '' : 's'}
-        </p>
-
-        <ul className="mt-4 flex flex-wrap gap-2">
-          {p.amenities.map((a) => (
-            <li
-              key={a.icon}
-              className="flex items-center gap-1.5 rounded-full bg-stone-50 px-3 py-1 text-xs text-stone-600 ring-1 ring-inset ring-stone-200"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" className="h-3.5 w-3.5 text-sky-600" aria-hidden="true">
-                <path d={AMENITY_ICON_PATHS[a.icon]} stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              {a.label}
-            </li>
-          ))}
-        </ul>
-
-        <div className="mt-5 flex items-end justify-between gap-4 border-t border-stone-100 pt-5">
-          <div>
+      <div className="p-4 sm:p-5">
+        <div className="flex gap-4">
+          {coverUrl && (
+            <img src={coverUrl} alt="" className="h-32 w-28 shrink-0 rounded-2xl object-cover sm:h-36 sm:w-44" loading="lazy" />
+          )}
+          <div className="min-w-0">
+            <h3 className="font-display text-xl font-medium text-stone-900 sm:text-2xl">{p.name}</h3>
+            <span className={`mt-1.5 inline-block rounded-full px-3 py-1 text-xs font-semibold ${status.tone}`}>{status.label}</span>
             {total !== null ? (
               <>
-                <p className="text-2xl font-semibold text-stone-900">{formatPrice(total, p.pricing.currency)}</p>
-                {usdToArs && p.pricing.currency === 'USD' && (
-                  <p className="text-sm font-medium text-stone-600">
-                    {formatArsEstimate(total, usdToArs)} <span className="text-xs font-normal text-stone-400">(dólar oficial)</span>
-                  </p>
-                )}
-                <p className="text-xs text-stone-500">
-                  total estimado por {nights} noche{nights === 1 ? '' : 's'}
+                <p className="mt-2 text-xl font-semibold text-stone-900">
+                  {formatPrice(total, p.pricing.currency)}{' '}
+                  <span className="text-sm font-normal text-stone-500">
+                    por {nights} noche{nights === 1 ? '' : 's'}
+                  </span>
                 </p>
+                {usdToArs && p.pricing.currency === 'USD' && (
+                  <p className="text-sm text-stone-600">{formatArsEstimate(total, usdToArs)}</p>
+                )}
               </>
             ) : (
-              <p className="text-sm text-stone-500">Tarifa a consultar por WhatsApp</p>
+              <p className="mt-2 text-sm text-stone-500">Tarifa a consultar por WhatsApp</p>
             )}
           </div>
-          <a href={`#${p.slug}`} className="text-sm font-medium text-sky-700 underline underline-offset-2">
-            Ver fotos
-          </a>
         </div>
 
         {available && paymentsEnabled && total !== null ? (
@@ -268,7 +241,7 @@ function ResultCard({ property: p, search, nights, coverUrl, availability }: Res
               emitPickStay({ ...search, slug: p.slug });
               document.getElementById('reservar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }}
-            className="mt-5 w-full rounded-full bg-stone-900 px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-stone-700"
+            className="mt-4 w-full rounded-full bg-stone-900 px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-stone-700"
           >
             Reservar
           </button>
@@ -277,7 +250,7 @@ function ResultCard({ property: p, search, nights, coverUrl, availability }: Res
             href={whatsappHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-5 flex w-full items-center justify-center rounded-full bg-[#25D366] px-6 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-95"
+            className="mt-4 flex w-full items-center justify-center rounded-full bg-[#25D366] px-6 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-95"
           >
             Reservar por WhatsApp
           </a>
@@ -285,11 +258,16 @@ function ResultCard({ property: p, search, nights, coverUrl, availability }: Res
           <button
             type="button"
             disabled
-            className="mt-5 w-full cursor-not-allowed rounded-full bg-stone-200 px-6 py-3.5 text-sm font-semibold text-stone-500"
+            className="mt-4 w-full cursor-not-allowed rounded-full bg-stone-200 px-6 py-3.5 text-sm font-semibold text-stone-500"
           >
             {loading ? 'Consultando disponibilidad…' : 'No disponible para esta búsqueda'}
           </button>
         )}
+        <p className="mt-3 text-center">
+          <a href={`#${p.slug}`} className="inline-block py-1 text-sm font-medium text-sky-700 underline underline-offset-2">
+            Ver fotos y detalles
+          </a>
+        </p>
         {availability?.warning && <p className="mt-3 text-center text-xs text-amber-700">{availability.warning}</p>}
       </div>
     </article>
