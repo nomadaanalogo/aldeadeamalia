@@ -25,6 +25,7 @@ const longDate = (iso: string) =>
     .format(new Date(`${iso}T00:00:00Z`))
     .replace(',', '');
 const wa = (phone: string, message: string) => `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+const discountRow = (r: Reservation): [string, string][] => (r.discount > 0 ? [['Descuento', `${r.discount}% con código`]] : []);
 const testTag = (r: Reservation) => (isTest(r) ? '[PRUEBA] ' : '');
 
 const button = (href: string, label: string) =>
@@ -61,6 +62,7 @@ export function guestConfirmation(r: Reservation): EmailContent {
   const intro = 'Tu reserva está confirmada y ya estamos preparando la casa para recibirte. ¡Qué alegría que vengas!';
   const rows: [string, string][] = [
     ['Casa', r.property_name],
+    ...discountRow(r),
     ['Estadía', `${plural(nights, 'noche', 'noches')}, ${plural(r.guests, 'huésped', 'huéspedes')}`],
     [isTest(r) ? 'Seña (prueba, sin cobro)' : 'Seña pagada', formatArs(r.deposit_ars)],
     ['Resto al llegar', formatArs(r.total_ars - r.deposit_ars)],
@@ -126,6 +128,7 @@ export function ownerNotice(r: Reservation): EmailContent {
     ['Ingreso', longDate(r.start)],
     ['Salida', longDate(r.end)],
     ['Estadía', `${plural(nights, 'noche', 'noches')}, ${plural(r.guests, 'huésped', 'huéspedes')}`],
+    ...discountRow(r),
     [isTest(r) ? 'Seña (prueba, sin cobro)' : 'Seña', formatArs(r.deposit_ars)],
     ['Resto a cobrar al llegar', formatArs(r.total_ars - r.deposit_ars)],
   ];

@@ -12,6 +12,9 @@ export const POLICY_TEXT =
   `Con menos de ${REFUND_DAYS} días, la seña no se devuelve. ` +
   'Las cancelaciones se piden por WhatsApp.';
 
+/** Total con el descuento aplicado, redondeado a centavos. Lo usan la web y el cobro: así siempre coinciden. */
+export const applyDiscount = (total: number, percent: number) => Math.round(total * (100 - percent)) / 100;
+
 /** Total y seña en pesos, redondeados a la centena. Lo usan la web y el cobro: así siempre coinciden. */
 export function quoteArs(total: number, arsPerUnit: number): { totalArs: number; depositArs: number } {
   const totalArs = Math.round((total * arsPerUnit) / 100) * 100;

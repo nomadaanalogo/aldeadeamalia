@@ -1,9 +1,10 @@
 import { env } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
-import { quoteArs } from '../../config/booking-policy';
+import { applyDiscount, quoteArs } from '../../config/booking-policy';
 import { isAdmin } from '../../lib/admin-auth';
 import { getPropertyAvailability, mergedBusy } from '../../lib/availability';
 import { diffNights, rangeHasConflict } from '../../lib/date';
+import { checkDiscount, discountConfigured } from '../../lib/discount';
 import { isEmail, notifyOwner, sendConfirmation } from '../../lib/email';
 import { getUsdToArs } from '../../lib/exchange-rate';
 import { createCheckout, paymentsConfigured, paymentsEnabled } from '../../lib/mercadopago';
@@ -21,13 +22,14 @@ const canPay = async (cookies: Cookies) => (await paymentsEnabled()) || (payment
 // Código para probar la reserva sin pagar (secreto TEST_CODE). Solo vale con el panel abierto.
 const testCode = () => (env as { TEST_CODE?: string }).TEST_CODE?.trim() || undefined;
 
-/** ¿Se muestra la reserva con seña? ¿Y el campo del código de prueba? */
+/** ¿Se muestra la reserva con seña? ¿Y el campo del código de prueba, y el de descuento? */
 export const GET: APIRoute = async ({ cookies }) => {
   try {
     const enabled = await canPay(cookies);
-    return json({ enabled, test: enabled && Boolean(testCode()) && (await isAdmin(cookies)) }, 200);
+    const test = enabled && Boolean(testCode()) && (await isAdmin(cookies));
+    return json({ enabled, test, discount: enabled && discountConfigured() }, 200);
   } catch {
-    return json({ enabled: false, test: false }, 200);
+    return json({ enabled: false, test: false, discount: false }, 200);
   }
 };
 
@@ -47,6 +49,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   const end = text('checkOut');
   const guests = Number(body.guests);
   const code = text('code');
+  const discountText = text('discount');
 
   if (code && (code !== testCode() || !(await isAdmin(cookies)))) return fail('Ese código no es válido.', 400);
   if (name.length < 3 || name.length > 80) return fail('Escribí tu nombre y apellido.', 400);
@@ -68,7 +71,14 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   const { currency, seasons } = property.pricing;
   const rates = getStayRates(start, end, seasons);
   if (!rates) return fail('Esas fechas no tienen precio cargado. Consultanos por WhatsApp.', 400);
-  const total = rates.reduce((sum, r) => sum + r, 0);
+  let discount = 0;
+  if (discountText) {
+    const result = await checkDiscount(discountText, request.headers.get('cf-connecting-ip') ?? 'local');
+    if (result === 'locked') return fail('Demasiados intentos con el código de descuento. Probá en un rato.', 429);
+    if (result === null) return fail('Ese código de descuento no es válido.', 400);
+    discount = result;
+  }
+  const total = applyDiscount(rates.reduce((sum, r) => sum + r, 0), discount);
   const rate = currency === 'USD' ? await getUsdToArs().then((r) => r.rate).catch(() => null) : 1;
   if (!rate) return fail('No pudimos calcular el precio en pesos. Probá en un rato o escribinos por WhatsApp.', 503);
   const { totalArs, depositArs } = quoteArs(total, rate);
@@ -90,7 +100,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   const held = await holdDates(
     {
       property: property.slug, property_name: property.name, start, end, guests, name, phone, email, document,
-      total, currency, total_ars: totalArs, deposit_ars: depositArs,
+      total, currency, total_ars: totalArs, deposit_ars: depositArs, discount,
     },
     request.headers.get('cf-connecting-ip') ?? 'local',
   );

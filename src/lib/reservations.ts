@@ -36,6 +36,8 @@ export interface Reservation {
   email: string;
   /** Cuándo se mandó el correo de confirmación. */
   emailed_at: string | null;
+  /** Porcentaje de descuento por código (0 = sin descuento). `total` y los pesos ya lo tienen aplicado. */
+  discount: number;
   created_at: string;
 }
 
@@ -67,7 +69,7 @@ export function refundApplies(checkIn: string): boolean {
 export type NewReservation = Pick<
   Reservation,
   | 'property' | 'property_name' | 'start' | 'end' | 'guests' | 'name' | 'phone' | 'email' | 'document'
-  | 'total' | 'currency' | 'total_ars' | 'deposit_ars'
+  | 'total' | 'currency' | 'total_ars' | 'deposit_ars' | 'discount'
 >;
 
 const MAX_HOLDS_PER_IP = 5;
@@ -93,12 +95,12 @@ export async function holdDates(r: NewReservation, ip: string): Promise<Reservat
   const id = crypto.randomUUID();
   const result = await db
     .prepare(
-      `INSERT INTO reservations (id, property, property_name, start, end, guests, name, phone, email, document, total, currency, total_ars, deposit_ars, status, expires_at, ip)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ? WHERE NOT (${OVERLAP})`,
+      `INSERT INTO reservations (id, property, property_name, start, end, guests, name, phone, email, document, total, currency, total_ars, deposit_ars, discount, status, expires_at, ip)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ? WHERE NOT (${OVERLAP})`,
     )
     .bind(
       id, r.property, r.property_name, r.start, r.end, r.guests, r.name, r.phone, r.email, r.document,
-      r.total, r.currency, r.total_ars, r.deposit_ars, now + HOLD_MINUTES * 60_000, ip,
+      r.total, r.currency, r.total_ars, r.deposit_ars, r.discount, now + HOLD_MINUTES * 60_000, ip,
       ...overlapParams({ id, ...r }),
     )
     .run();

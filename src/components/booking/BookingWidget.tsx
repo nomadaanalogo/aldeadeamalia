@@ -337,6 +337,7 @@ export default function BookingWidget({ properties, initialSlug }: BookingWidget
               arsPerUnit={arsPerUnit!}
               whatsappHref={whatsappHref}
               allowTestCode={payments.test}
+              allowDiscount={payments.discount}
             />
           ) : (
             <>

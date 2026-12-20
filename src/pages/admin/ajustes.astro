@@ -7,9 +7,10 @@ import { CHANNELS, feedKey, getIcalFeeds } from '../../lib/availability';
 import { setSetting } from '../../lib/db';
 import { emailConfigured, getOwnerEmail, isEmail, OWNER_EMAIL_KEY, sendTestEmail } from '../../lib/email';
 import { PAYMENTS_KEY, paymentsConfigured, paymentsEnabled, paymentSecrets } from '../../lib/mercadopago';
+import { discountCode, getDiscountPercent, MAX_DISCOUNT, setDiscountPercent } from '../../lib/discount';
 import { getProperties } from '../../lib/properties-repo';
 
-// Lo que se configura una vez: cobros, correos y calendarios de Booking y Airbnb.
+// Lo que se configura una vez: cobros, descuento, correos y calendarios de Booking y Airbnb.
 export const prerender = false;
 
 if (!(await isAdmin(Astro.cookies))) return Astro.redirect('/admin');
@@ -36,6 +37,13 @@ if (Astro.request.method === 'POST') {
       if (!problem) return Astro.redirect(`/admin/ajustes?ok=${action}`);
       error = `No salió el correo. ${problem}`;
     }
+  } else if (action === 'discount') {
+    const percent = Number(form.get('percent'));
+    if (!Number.isInteger(percent) || percent < 1 || percent > MAX_DISCOUNT) error = `El descuento tiene que ser un número entero entre 1 y ${MAX_DISCOUNT}.`;
+    else {
+      await setDiscountPercent(percent);
+      return Astro.redirect('/admin/ajustes?ok=discount');
+    }
   } else if (action === 'feeds') {
     // Links iCal de Booking/Airbnb por casa (vacío = canal desactivado).
     const feeds = properties.flatMap((p) =>
@@ -60,6 +68,7 @@ const MESSAGES: Record<string, string> = {
   email: 'Correo guardado.',
   'email-test': 'Te mandamos un correo de prueba. Si no lo ves, mirá en spam.',
   feeds: 'Calendarios guardados.',
+  discount: 'Descuento guardado.',
 };
 const ok = Astro.url.searchParams.get('ok');
 const enabled = await paymentsEnabled();
@@ -70,6 +79,8 @@ const checks = [
 ];
 const mailReady = emailConfigured();
 const ownerEmail = await getOwnerEmail();
+const code = discountCode();
+const percent = await getDiscountPercent();
 const houses = await Promise.all(properties.map(async (property) => ({ property, feeds: await getIcalFeeds(property) })));
 const origin = Astro.url.origin;
 ---
@@ -116,6 +127,31 @@ const origin = Astro.url.origin;
         <code class="mt-1 block break-all rounded-lg bg-stone-100 px-3 py-2 text-xs text-stone-800">{SITE.url}/api/mercadopago</code>
       </details>
     </div>
+  </section>
+
+  <section class="mt-10">
+    <h2 class="text-lg font-semibold">Código de descuento</h2>
+    <form method="post" class="mt-3 rounded-2xl bg-white p-5 ring-1 ring-stone-200">
+      <p class="flex flex-wrap items-center gap-2 font-semibold">
+        {code ? <span class="rounded-lg bg-stone-100 px-2.5 py-1 font-mono tracking-wider">{code.toUpperCase()}</span> : 'Sin código'}
+        <span class={`rounded-md px-2 py-0.5 text-xs font-medium ${code ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'}`}>{code ? 'Activo' : 'Sin cargar'}</span>
+      </p>
+      <p class="mt-1 max-w-xl text-sm text-stone-600">
+        {
+          code
+            ? 'Pasáselo a quien quieras. Lo escribe al pagar la seña y el descuento se aplica a toda la estadía.'
+            : 'Para activarlo, cargá el código en GitHub como secreto DISCOUNT_CODE. Se ve acá en la próxima subida.'
+        }
+      </p>
+      <label class="mt-4 block text-sm font-medium">
+        Descuento
+        <span class="mt-1 flex items-center gap-2">
+          <input type="number" name="percent" value={percent} min="1" max={MAX_DISCOUNT} step="1" required class="block w-24 rounded-lg border border-stone-300 px-3 py-2.5 text-base font-normal sm:text-sm" />
+          <span class="font-normal">%</span>
+        </span>
+      </label>
+      <button name="action" value="discount" class="mt-4 rounded-lg bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white">Guardar</button>
+    </form>
   </section>
 
   <section class="mt-10">

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { formatArs, HOLD_MINUTES, POLICY_TEXT, quoteArs } from '../../config/booking-policy';
+import { applyDiscount, formatArs, HOLD_MINUTES, POLICY_TEXT, quoteArs } from '../../config/booking-policy';
 
 interface DepositFormProps {
   slug: string;
@@ -11,17 +11,44 @@ interface DepositFormProps {
   whatsappHref: string;
   /** Muestra el campo del código de prueba (solo con el panel abierto). */
   allowTestCode: boolean;
+  /** Muestra el campo del código de descuento. */
+  allowDiscount: boolean;
 }
 
 const inputClass =
   'mt-1 block w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-base font-normal text-stone-900 sm:text-sm';
 
 /** Datos de la persona y pago de la seña. El servidor vuelve a calcular todo antes de cobrar. */
-export default function DepositForm({ slug, checkIn, checkOut, guests, total, arsPerUnit, whatsappHref, allowTestCode }: DepositFormProps) {
+export default function DepositForm({ slug, checkIn, checkOut, guests, total, arsPerUnit, whatsappHref, allowTestCode, allowDiscount }: DepositFormProps) {
   const [sending, setSending] = useState(false);
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const { totalArs, depositArs } = quoteArs(total, arsPerUnit);
+  const [discountText, setDiscountText] = useState('');
+  const [discount, setDiscount] = useState<{ code: string; percent: number } | null>(null);
+  const [discountError, setDiscountError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const full = quoteArs(total, arsPerUnit).totalArs;
+  const { totalArs, depositArs } = quoteArs(discount ? applyDiscount(total, discount.percent) : total, arsPerUnit);
+
+  async function applyCode() {
+    const code = discountText.trim();
+    if (!code) return;
+    setChecking(true);
+    setDiscountError(null);
+    try {
+      const response = await fetch('/api/discount', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code }),
+      });
+      const result = (await response.json()) as { percent?: number; error?: string };
+      if (result.percent) setDiscount({ code, percent: result.percent });
+      else setDiscountError(result.error ?? 'Ese código no es válido.');
+    } catch {
+      setDiscountError('No pudimos revisar el código. Probá de nuevo.');
+    }
+    setChecking(false);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -39,6 +66,7 @@ export default function DepositForm({ slug, checkIn, checkOut, guests, total, ar
           guests,
           depositArs,
           code,
+          discount: discount?.code ?? '',
           name: data.get('name'),
           phone: data.get('phone'),
           email: data.get('email'),
@@ -61,6 +89,18 @@ export default function DepositForm({ slug, checkIn, checkOut, guests, total, ar
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <dl className="space-y-2 rounded-2xl bg-white p-4 text-sm ring-1 ring-stone-200">
+        {discount && (
+          <>
+            <div className="flex justify-between gap-4 text-stone-500">
+              <dt>Total</dt>
+              <dd className="line-through">{formatArs(full)}</dd>
+            </div>
+            <div className="flex justify-between gap-4 font-medium text-emerald-700">
+              <dt>Descuento {discount.percent}%</dt>
+              <dd>Total {formatArs(totalArs)}</dd>
+            </div>
+          </>
+        )}
         <div className="flex justify-between gap-4 text-base font-semibold text-stone-900">
           <dt>Seña para reservar</dt>
           <dd>{formatArs(depositArs)}</dd>
@@ -98,6 +138,56 @@ export default function DepositForm({ slug, checkIn, checkOut, guests, total, ar
           <input name="document" required minLength={6} maxLength={25} autoComplete="off" className={inputClass} />
         </label>
       </div>
+
+      {allowDiscount && (
+        <div className="text-sm font-medium text-stone-700">
+          {discount ? (
+            <p className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-emerald-800">
+              Código {discount.code.toUpperCase()}: {discount.percent}% de descuento
+              <button
+                type="button"
+                onClick={() => {
+                  setDiscount(null);
+                  setDiscountText('');
+                }}
+                className="text-xs font-medium underline"
+              >
+                Quitar
+              </button>
+            </p>
+          ) : (
+            <>
+              <label htmlFor="discount-code">¿Tenés un código de descuento?</label>
+              <div className="mt-1 flex gap-2">
+                <input
+                  id="discount-code"
+                  value={discountText}
+                  onChange={(e) => setDiscountText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      applyCode();
+                    }
+                  }}
+                  maxLength={40}
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  className={`${inputClass} mt-0 uppercase`}
+                />
+                <button
+                  type="button"
+                  onClick={applyCode}
+                  disabled={checking || !discountText.trim()}
+                  className="shrink-0 rounded-xl px-4 text-sm font-semibold text-stone-900 ring-1 ring-inset ring-stone-300 disabled:text-stone-400"
+                >
+                  {checking ? 'Revisando…' : 'Aplicar'}
+                </button>
+              </div>
+              {discountError && <p className="mt-1 text-sm font-normal text-red-700">{discountError}</p>}
+            </>
+          )}
+        </div>
+      )}
 
       {allowTestCode && (
         <label className="block rounded-2xl bg-amber-50 p-4 text-sm font-medium text-amber-900">

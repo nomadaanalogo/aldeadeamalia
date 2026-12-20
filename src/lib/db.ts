@@ -73,7 +73,7 @@ async function createSchema(db: D1Database) {
     ].join('\n'),
   );
   // Columnas agregadas después: las bases que ya existían no las tienen.
-  for (const column of ["email TEXT NOT NULL DEFAULT ''", 'emailed_at TEXT']) {
+  for (const column of ["email TEXT NOT NULL DEFAULT ''", 'emailed_at TEXT', 'discount INTEGER NOT NULL DEFAULT 0']) {
     await db.exec(`ALTER TABLE reservations ADD COLUMN ${column}`).catch((error) => {
       if (!/duplicate column/i.test(String(error))) throw error;
     });

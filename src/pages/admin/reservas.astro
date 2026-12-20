@@ -121,7 +121,7 @@ function cancelWarning(r: Reservation): string {
                     {r.property_name} · {formatDisplayDate(r.start)} → {formatDisplayDate(r.end)} · {diffNights(r.start, r.end)} noches · {r.guests} huéspedes
                   </p>
                   <p class="mt-1 text-sm text-stone-600">
-                    DNI o pasaporte: {r.document} · Seña {formatArs(r.deposit_ars)} · Resto {formatArs(r.total_ars - r.deposit_ars)}
+                    DNI o pasaporte: {r.document} {r.discount > 0 && ` · ${r.discount}% de descuento`} · Seña {formatArs(r.deposit_ars)} · Resto {formatArs(r.total_ars - r.deposit_ars)}
                   </p>
                   {r.email && (
                     <p class="mt-1 text-sm text-stone-600">

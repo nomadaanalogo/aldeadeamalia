@@ -53,7 +53,7 @@ export async function createCheckout(r: Reservation): Promise<string> {
       items: [
         {
           id: r.property,
-          title: `Seña ${r.property_name} — ${r.start} a ${r.end}`,
+          title: `Seña ${r.property_name} — ${r.start} a ${r.end}${r.discount > 0 ? ` (${r.discount}% de descuento)` : ''}`,
           quantity: 1,
           currency_id: 'ARS',
           unit_price: r.deposit_ars,
